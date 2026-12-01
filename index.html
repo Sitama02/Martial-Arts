@@ -1,0 +1,2129 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة تحليل الألعاب القتالية | Combat Sports Analytics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --navy-950: #0b1220;
+      --navy-900: #0f172a;
+      --navy-800: #1e293b;
+      --navy-700: #334155;
+      --accent-blue: #2563eb;
+      --accent-teal: #0d9488;
+      --accent-amber: #d97706;
+      --accent-rose: #e11d48;
+      --accent-indigo: #4f46e5;
+    }
+    html[lang="ar"] body { font-family: 'Cairo', system-ui, sans-serif; }
+    html[lang="en"] body { font-family: 'Inter', system-ui, sans-serif; }
+    body { background-color: #f1f5f9; color: #0f172a; overflow-x: hidden; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 268px;
+      background: linear-gradient(180deg, #0b1220 0%, #0f172a 60%, #162238 100%);
+      transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @media (max-width: 1023px) {
+      .sidebar { position: fixed; top: 0; bottom: 0; z-index: 60; }
+      html[dir="rtl"] .sidebar { right: 0; transform: translateX(100%); }
+      html[dir="ltr"] .sidebar { left: 0; transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0) !important; }
+    }
+    @media (min-width: 1024px) {
+      .sidebar { position: fixed; top: 0; bottom: 0; z-index: 40; }
+      html[dir="rtl"] .sidebar { right: 0; }
+      html[dir="ltr"] .sidebar { left: 0; }
+      html[dir="rtl"] .main-wrap { margin-right: 268px; }
+      html[dir="ltr"] .main-wrap { margin-left: 268px; }
+    }
+
+    .nav-btn {
+      display: flex; align-items: center; gap: 12px; width: 100%;
+      padding: 11px 14px; border-radius: 12px; font-size: 0.9rem; font-weight: 600;
+      color: #cbd5e1; transition: all 0.18s ease; text-align: inherit;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .nav-btn.active {
+      background: linear-gradient(90deg, #2563eb 0%, #1d4ed8 100%);
+      color: #fff; box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+    }
+
+    /* Smart Auto-Hide Header + Filter Bar */
+    .sticky-shell {
+      position: sticky; top: 0; z-index: 35;
+      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s ease;
+      will-change: transform;
+    }
+    .sticky-shell.nav-hidden { transform: translateY(-105%); }
+
+    /* Cards & Hero */
+    .hero-card {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 55%, #1d4ed8 100%);
+      position: relative; overflow: hidden;
+    }
+    .hero-card::after {
+      content: ""; position: absolute; width: 320px; height: 320px; border-radius: 9999px;
+      background: radial-gradient(circle, rgba(56,189,248,0.22) 0%, rgba(56,189,248,0) 70%);
+      top: -120px; inset-inline-end: -60px; pointer-events: none;
+    }
+    .kpi-card {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 16px;
+      padding: 18px; transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -8px rgba(15,23,42,0.12); }
+    .panel {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 18px;
+      box-shadow: 0 1px 3px rgba(15,23,42,0.04);
+    }
+
+    /* Calendar Date Range Picker */
+    .cal-popover {
+      position: absolute; top: calc(100% + 8px); z-index: 70;
+      width: 310px; max-width: calc(100vw - 24px);
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 16px;
+      box-shadow: 0 20px 45px -10px rgba(15,23,42,0.25);
+      padding: 14px;
+    }
+    html[dir="rtl"] .cal-popover { left: 0; }
+    html[dir="ltr"] .cal-popover { right: 0; }
+    @media (max-width: 640px) {
+      html[dir="rtl"] .cal-popover, html[dir="ltr"] .cal-popover { left: 50%; right: auto; transform: translateX(-50%); }
+    }
+    .cal-day {
+      height: 36px; border-radius: 9px; font-size: 0.82rem; font-weight: 600;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      position: relative; cursor: pointer; transition: all 0.12s ease; color: #1e293b;
+    }
+    .cal-day:hover:not(.cal-empty) { background: #e0f2fe; color: #0369a1; }
+    .cal-day.in-range { background: #dbeafe; color: #1e40af; border-radius: 4px; }
+    .cal-day.range-start, .cal-day.range-end {
+      background: #1d4ed8 !important; color: #fff !important; border-radius: 9px !important;
+      box-shadow: 0 3px 10px rgba(29,78,216,0.35);
+    }
+    .cal-day .active-dot {
+      width: 4px; height: 4px; border-radius: 9999px; background: #10b981;
+      position: absolute; bottom: 3px;
+    }
+    .cal-day.range-start .active-dot, .cal-day.range-end .active-dot { background: #a7f3d0; }
+
+    /* Pills & Scrollbars */
+    .pill-btn {
+      padding: 7px 13px; border-radius: 9999px; font-size: 0.8rem; font-weight: 700;
+      border: 1px solid #cbd5e1; background: #fff; color: #334155;
+      transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .pill-btn:hover { border-color: #2563eb; color: #1d4ed8; }
+    .pill-btn.active { background: #0f172a; border-color: #0f172a; color: #fff; }
+
+    .tab-section { display: none; animation: fadeIn 0.22s ease; }
+    .tab-section.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; }
+    th { font-size: 0.78rem; font-weight: 700; color: #475569; background: #f8fafc; padding: 11px 12px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+    td { font-size: 0.84rem; padding: 10px 12px; border-bottom: 1px solid #f1f5f9; }
+    tbody tr:hover { background: #f8fafc; }
+
+    /* Print / PDF Styling */
+    @media print {
+      .sidebar, .sticky-shell, #mobileBackdrop, .no-print { display: none !important; }
+      .main-wrap { margin: 0 !important; }
+      .tab-section { display: block !important; page-break-inside: avoid; margin-bottom: 24px; }
+      body { background: #fff !important; }
+      .panel, .kpi-card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Mobile Backdrop -->
+  <div id="mobileBackdrop" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden lg:hidden" onclick="toggleSidebar(false)"></div>
+
+  <!-- Sidebar Navigation -->
+  <aside id="sidebar" class="sidebar text-white flex flex-col justify-between p-4 shadow-2xl">
+    <div>
+      <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-700/70">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg font-extrabold text-sm tracking-tight">
+            GP
+          </div>
+          <div>
+            <div id="brandTitle" class="font-extrabold text-sm leading-tight">تحليل الألعاب القتالية</div>
+            <div id="brandSub" class="text-[11px] text-slate-400">نوفمبر 2026 • كامل الشهر</div>
+          </div>
+        </div>
+        <button class="lg:hidden text-slate-400 hover:text-white p-1" onclick="toggleSidebar(false)" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div id="navLabel" class="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-2">لوحات التحليل</div>
+      <nav class="space-y-1.5">
+        <button class="nav-btn active" data-tab="overview" onclick="switchTab('overview')">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+          <span data-i18n="nav_overview">النظرة التنفيذية</span>
+        </button>
+        <button class="nav-btn" data-tab="sports" onclick="switchTab('sports')">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+          <span data-i18n="nav_sports">أداء الرياضات والسجل</span>
+        </button>
+        <button class="nav-btn" data-tab="trends" onclick="switchTab('trends')">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span data-i18n="nav_trends">الأيام والاتجاهات</span>
+        </button>
+        <button class="nav-btn" data-tab="ptkids" onclick="switchTab('ptkids')">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span data-i18n="nav_ptkids">البرايفت والجروبات والأطفال</span>
+        </button>
+        <button class="nav-btn" data-tab="sessions" onclick="switchTab('sessions')">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+          <span data-i18n="nav_sessions">الحصص والتحويلات</span>
+        </button>
+        <button class="nav-btn" data-tab="insights" onclick="switchTab('insights')">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span data-i18n="nav_insights">التقرير التنفيذي والتدقيق</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Sidebar Footer Summary -->
+    <div class="mt-6 pt-4 border-t border-slate-700/70">
+      <div class="bg-slate-800/70 rounded-xl p-3 text-xs space-y-1.5 border border-slate-700/60">
+        <div class="flex items-center justify-between text-slate-400">
+          <span data-i18n="side_reconciled">حالة المطابقة</span>
+          <span class="inline-flex items-center gap-1 text-emerald-400 font-bold">● 100%</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-400" data-i18n="side_records">إجمالي السجلات</span>
+          <span class="font-bold text-white" id="sideTotalRec">234</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-400" data-i18n="side_rev">إجمالي الشهر</span>
+          <span class="font-bold text-sky-300" id="sideTotalRev">323,070.5</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="main-wrap min-h-screen flex flex-col">
+
+    <!-- Smart Auto-Hide Header & Filter Shell -->
+    <div id="stickyShell" class="sticky-shell bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
+      <!-- Top Bar -->
+      <header class="px-4 lg:px-7 py-3 flex items-center justify-between gap-3 border-b border-slate-100">
+        <div class="flex items-center gap-3 min-w-0">
+          <button class="lg:hidden p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200" onclick="toggleSidebar(true)" aria-label="Menu">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="min-w-0">
+            <h1 id="headerMainTitle" class="text-base sm:text-lg font-extrabold text-slate-900 truncate">النظرة التنفيذية الشاملة</h1>
+            <p id="currentTabSubtitle" class="text-xs text-slate-500 truncate">بيانات نوفمبر 2026 الكاملة (7 – 30 نوفمبر) • 234 اشتراكاً</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="liveCountBadge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">
+            234 / 234
+          </span>
+          <button onclick="window.print()" class="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition" title="Print / PDF">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+            <span class="hidden md:inline" data-i18n="btn_print">طباعة / PDF</span>
+          </button>
+          <button id="langToggleBtn" onclick="toggleLanguage()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-blue-700 text-white text-xs font-extrabold transition shadow-xs">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129"/></svg>
+            <span id="langToggleText">English</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Interactive Filters Bar -->
+      <div class="px-4 lg:px-7 py-2.5 bg-slate-50/80">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-center">
+          <!-- Sport Filter -->
+          <select id="filterSport" onchange="applyFilters()" class="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </select>
+
+          <!-- Training Type Filter -->
+          <select id="filterType" onchange="applyFilters()" class="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </select>
+
+          <!-- Age Group Filter -->
+          <select id="filterAge" onchange="applyFilters()" class="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </select>
+
+          <!-- Day of Week Filter -->
+          <select id="filterDay" onchange="applyFilters()" class="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </select>
+
+          <!-- Smart 2-Click Calendar Date Range Picker -->
+          <div class="relative" id="datePickerWrapper">
+            <button type="button" id="datePickerBtn" onclick="toggleDatePicker()" class="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 hover:border-blue-400 rounded-xl text-slate-700 flex items-center justify-between gap-1.5 transition">
+              <span id="datePickerLabel" class="truncate">جميع الأيام (7–30 نوفمبر)</span>
+              <svg class="w-4 h-4 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            </button>
+
+            <div id="calendarPopover" class="cal-popover hidden">
+              <div class="flex items-center justify-between mb-2 pb-2 border-b border-slate-100">
+                <span id="calMonthTitle" class="text-xs font-extrabold text-slate-800">نوفمبر 2026</span>
+                <button type="button" onclick="selectAllDatesImmediate()" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition" data-i18n="cal_all_days">
+                  جميع الأيام
+                </button>
+              </div>
+              <div id="calHint" class="text-[11px] text-slate-500 mb-2 bg-slate-50 rounded-lg px-2.5 py-1.5 font-semibold">
+                اختر يوم البداية ثم يوم النهاية
+              </div>
+              <div id="calWeekdays" class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 mb-1"></div>
+              <div id="calDaysGrid" class="grid grid-cols-7 gap-1"></div>
+              <div class="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-100">
+                <div class="flex items-center gap-1.5 text-[10px] text-slate-500">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+                  <span data-i18n="cal_active_legend">يوم به اشتراكات</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="clearCalendarDraft()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold" data-i18n="cal_clear">مسح</button>
+                  <button type="button" onclick="commitDateRange()" class="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold" data-i18n="cal_done">تم</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Reset Filters -->
+          <button onclick="resetAllFilters()" class="w-full px-3 py-2 text-xs font-bold bg-slate-200/80 hover:bg-rose-50 hover:text-rose-700 text-slate-700 rounded-xl transition flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            <span data-i18n="btn_reset">إعادة تعيين</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Content Body -->
+    <main class="p-4 lg:p-7 space-y-6 flex-1 max-w-[1480px] w-full mx-auto">
+
+      <!-- ==================== TAB 1: EXECUTIVE OVERVIEW ==================== -->
+      <section id="tab-overview" class="tab-section active space-y-6">
+        <!-- Hero Banner -->
+        <div class="hero-card rounded-2xl p-6 text-white shadow-lg">
+          <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div class="space-y-1.5">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-sky-200 text-xs font-bold border border-white/15">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="heroBadge">التقرير الإداري المعتمد • نوفمبر 2026</span>
+              </div>
+              <h2 id="heroHeadline" class="text-xl sm:text-2xl font-extrabold leading-snug"></h2>
+              <p id="heroSubline" class="text-xs sm:text-sm text-slate-300 max-w-3xl"></p>
+            </div>
+            <div class="flex flex-wrap gap-3 shrink-0">
+              <div class="bg-white/10 backdrop-blur-xs border border-white/15 rounded-xl px-4 py-3 min-w-[135px]">
+                <div class="text-[11px] text-sky-200 font-semibold" data-i18n="hero_unique">مشتركون فريدون</div>
+                <div id="heroUniqueVal" class="text-2xl font-extrabold mt-0.5">186</div>
+              </div>
+              <div class="bg-white/10 backdrop-blur-xs border border-white/15 rounded-xl px-4 py-3 min-w-[135px]">
+                <div class="text-[11px] text-sky-200 font-semibold" data-i18n="hero_avg">متوسط العملية</div>
+                <div id="heroAvgVal" class="text-2xl font-extrabold mt-0.5">1,381</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6 Executive KPI Cards -->
+        <div id="overviewKpis" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+        <!-- Charts Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="panel p-5 lg:col-span-7">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-extrabold text-slate-900 text-sm sm:text-base" data-i18n="chart_rev_sport">الإيرادات حسب الرياضة</h3>
+                <p class="text-xs text-slate-500" data-i18n="chart_rev_sport_sub">مساهمة كل نشاط في إجمالي الدخل المحقق</p>
+              </div>
+            </div>
+            <div class="h-72"><canvas id="chartOverviewRev"></canvas></div>
+          </div>
+
+          <div class="panel p-5 lg:col-span-5">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-extrabold text-slate-900 text-sm sm:text-base" data-i18n="chart_share_sport">توزيع عدد الاشتراكات</h3>
+                <p class="text-xs text-slate-500" data-i18n="chart_share_sport_sub">الحصة النسبية لكل رياضة من إجمالي العمليات</p>
+              </div>
+            </div>
+            <div class="h-72"><canvas id="chartOverviewShare"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Quick Executive Highlights -->
+        <div id="overviewQuickCards" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- ==================== TAB 2: SPORTS PERFORMANCE & LEDGER ==================== -->
+      <section id="tab-sports" class="tab-section space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel p-5">
+            <h3 class="font-extrabold text-slate-900 text-sm sm:text-base mb-1" data-i18n="sp_chart_vol">مقارنة أعداد المشتركين بالحصص مقابل الشهري</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="sp_chart_vol_sub">توزيع السجلات داخل كل رياضة بين باقات شهرية وحصص فردية</p>
+            <div class="h-72"><canvas id="chartSportsStacked"></canvas></div>
+          </div>
+          <div class="panel p-5">
+            <h3 class="font-extrabold text-slate-900 text-sm sm:text-base mb-1" data-i18n="sp_chart_avg">متوسط قيمة الاشتراك لكل رياضة</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="sp_chart_avg_sub">يكشف الفجوة بين الرياضات ذات الباقات والرياضات بنظام الحصة فقط</p>
+            <div class="h-72"><canvas id="chartSportsAvg"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Comprehensive Sports Table -->
+        <div class="panel p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="font-extrabold text-slate-900 text-base" data-i18n="sp_table_title">جدول التقييم الشامل لأداء الرياضات</h3>
+              <p class="text-xs text-slate-500" data-i18n="sp_table_sub">مرتبة حسب أعلى إيرادات — مع دمج اشتراكات الأطفال (K) والبرايفت (PT) دون ازدواجية</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead id="sportsTableHead"></thead>
+              <tbody id="sportsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Per-Sport Management Cards -->
+        <div id="sportEvalCards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+        <!-- Searchable Full Subscription Ledger (NO Receipt Numbers) -->
+        <div class="panel p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="font-extrabold text-slate-900 text-base" data-i18n="ledger_title">سجل الاشتراكات التفصيلي (بدون أرقام الإيصالات)</h3>
+              <p id="ledgerCountText" class="text-xs text-slate-500"></p>
+            </div>
+            <input id="ledgerSearch" type="text" oninput="renderLedgerTable()" class="w-full sm:w-72 px-3.5 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="ابحث باسم المتدرب أو الملاحظات..." />
+          </div>
+          <div class="table-wrap max-h-[430px] overflow-y-auto">
+            <table>
+              <thead id="ledgerHead" class="sticky top-0 z-10"></thead>
+              <tbody id="ledgerBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: DAYS & TRENDS ==================== -->
+      <section id="tab-trends" class="tab-section space-y-6">
+        <div class="panel p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="font-extrabold text-slate-900 text-base" data-i18n="tr_daily_title">الاتجاه اليومي للاشتراكات والإيرادات</h3>
+              <p class="text-xs text-slate-500" data-i18n="tr_daily_sub">تطور النشاط اليومي عبر تواريخ النطاق الزمني المحدد</p>
+            </div>
+            <div class="inline-flex rounded-xl bg-slate-100 p-1">
+              <button id="btnTrendRev" onclick="setTrendMode('revenue')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-xs" data-i18n="mode_rev">الإيرادات</button>
+              <button id="btnTrendCnt" onclick="setTrendMode('count')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600" data-i18n="mode_cnt">عدد الاشتراكات</button>
+            </div>
+          </div>
+          <div class="h-72"><canvas id="chartDailyTrend"></canvas></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="panel p-5 lg:col-span-6">
+            <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="tr_weekday_title">مقارنة أيام الأسبوع (الأعداد والإيرادات)</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="tr_weekday_sub">تحديد أيام الذروة والأيام الهادئة لتوجيه الحملات والعروض</p>
+            <div class="h-72"><canvas id="chartWeekday"></canvas></div>
+          </div>
+          <div class="panel p-5 lg:col-span-6">
+            <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="tr_weekday_tbl">جدول أداء أيام الأسبوع</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="tr_weekday_tbl_sub">مع متوسط الأداء لكل تكرار يومي خلال الشهر</p>
+            <div class="table-wrap">
+              <table>
+                <thead id="weekdayTableHead"></thead>
+                <tbody id="weekdayTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sport x Day Heatmap Matrix -->
+        <div class="panel p-5">
+          <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="tr_matrix_title">مصفوفة النشاط: الرياضة × يوم الأسبوع</h3>
+          <p class="text-xs text-slate-500 mb-4" data-i18n="tr_matrix_sub">توضح الأيام التي تتركز فيها كل رياضة بدقة (مثال: تمركز Rugby يوم الثلاثاء وAikido يومي الجمعة والسبت)</p>
+          <div class="table-wrap">
+            <table>
+              <thead id="matrixHead"></thead>
+              <tbody id="matrixBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: PT vs GROUP & KIDS ==================== -->
+      <section id="tab-ptkids" class="tab-section space-y-6">
+        <div id="ptKidsKpis" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="panel p-5 lg:col-span-5">
+            <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="pt_donut_title">التدريب الخاص (PT) مقابل الجروبات</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="pt_donut_sub">مقارنة حصة الأعداد مقابل حصة الإيرادات</p>
+            <div class="h-64"><canvas id="chartPtDonut"></canvas></div>
+          </div>
+          <div class="panel p-5 lg:col-span-7">
+            <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="pt_sport_chart">توزيع PT وGroup داخل كل رياضة</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="pt_sport_chart_sub">الرياضات الأكثر طلباً للتدريب الشخصي مقارنة بالتدريب الجماعي</p>
+            <div class="h-64"><canvas id="chartPtBySport"></canvas></div>
+          </div>
+        </div>
+
+        <!-- PT vs Group Detailed Table -->
+        <div class="panel p-5">
+          <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="pt_table_title">جدول مقارنة البرايفت (PT) والجروبات (Group) لكل رياضة</h3>
+          <p class="text-xs text-slate-500 mb-4" data-i18n="pt_table_sub">دون أي ازدواجية في العد — كل سجل يُصنف وفقاً لطبيعته الفعلية</p>
+          <div class="table-wrap">
+            <table>
+              <thead id="ptTableHead"></thead>
+              <tbody id="ptTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Kids (K) vs Adults Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="panel p-5 lg:col-span-7">
+            <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="kids_table_title">تحليل قطاع الأطفال (K) مقابل البالغين لكل رياضة</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="kids_table_sub">تُدمج اشتراكات الأطفال ضمن رياضتها الأساسية وتُفصل هنا لقياس فرص النمو</p>
+            <div class="table-wrap">
+              <table>
+                <thead id="kidsTableHead"></thead>
+                <tbody id="kidsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel p-5 lg:col-span-5 flex flex-col justify-between bg-gradient-to-br from-slate-50 to-blue-50/40">
+            <div>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold mb-3" data-i18n="kids_pt_badge">
+                تقاطع الأطفال + التدريب الخاص (M.T.K.PT)
+              </div>
+              <h3 class="font-extrabold text-slate-900 text-base mb-2" data-i18n="kids_pt_title">معالجة دقيقة بدون ازدواجية</h3>
+              <p id="kidsPtDesc" class="text-xs text-slate-600 leading-relaxed mb-4"></p>
+              <div id="kidsPtList" class="space-y-2 max-h-52 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: SESSIONS & CONVERSIONS (DEEP ANALYTICS) ==================== -->
+      <section id="tab-sessions" class="tab-section space-y-6">
+        <!-- Deep KPIs -->
+        <div id="sessionsKpis" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+
+        <!-- Charts: Sessions by Sport & Conversion Funnel -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="panel p-5 lg:col-span-6">
+            <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="sc_chart_sess">الحصص الفردية (Drop-in) لكل لعبة</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="sc_chart_sess_sub">عدد الحصص الفردية ومقارنتها بإيرادات الحصص داخل كل رياضة</p>
+            <div class="h-72"><canvas id="chartSessionsSport"></canvas></div>
+          </div>
+          <div class="panel p-5 lg:col-span-6">
+            <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="sc_chart_journey">توزيع رحلات المشتركين (التحويل والاحتفاظ)</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="sc_chart_journey_sub">تصنيف كل متدرب فريد بناءً على سلوكه الفعلي خلال الشهر</p>
+            <div class="h-72"><canvas id="chartJourneyPie"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Per-Sport Conversion Funnel Table -->
+        <div class="panel p-5">
+          <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="sc_funnel_title">قمع تحويل الحصص إلى اشتراك شهري حسب كل رياضة</h3>
+          <p class="text-xs text-slate-500 mb-4" data-i18n="sc_funnel_sub">يوضح كم شخصاً بدأ بحصة في كل لعبة، وكم منهم تحوّل لشهري، وكم تكرر بالحصة، وكم حضر مرة ولم يعد</p>
+          <div class="table-wrap">
+            <table>
+              <thead id="funnelHead"></thead>
+              <tbody id="funnelBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Interactive Member Journey Explorer -->
+        <div class="panel p-5">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="font-extrabold text-slate-900 text-base" data-i18n="sc_explorer_title">متتبع رحلة كل متدرب (من تحوّل • من تكرر بالحصة • من لم يعد)</h3>
+              <p class="text-xs text-slate-500" data-i18n="sc_explorer_sub">اضغط على أي شريحة لاستعراض أسماء المتدربين وسجل زياراتهم الكامل والإجراء التسويقي المقترح</p>
+            </div>
+            <input id="journeySearch" type="text" oninput="renderJourneyTable()" class="w-full lg:w-64 px-3.5 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="بحث بالاسم أو الرياضة..." />
+          </div>
+
+          <div id="journeyPills" class="flex flex-wrap gap-2 mb-4"></div>
+
+          <div class="table-wrap max-h-[420px] overflow-y-auto">
+            <table>
+              <thead id="journeyHead" class="sticky top-0 z-10"></thead>
+              <tbody id="journeyBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Advanced Commercial Intelligence: VIP LTV + Cross-Training + Price Tiers + Discounts/Open Balances -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Top 10 VIP -->
+          <div class="panel p-5">
+            <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="vip_title">أعلى 10 مشتركين إنفاقاً (VIP LTV)</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="vip_sub">العملاء الأعلى قيمة إجمالية خلال الفترة المختارة</p>
+            <div class="table-wrap">
+              <table>
+                <thead id="vipHead"></thead>
+                <tbody id="vipBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Cross-Training -->
+          <div class="panel p-5">
+            <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="cross_title">المشتركون في أكثر من رياضة (Cross-Training)</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="cross_sub">فرصة ذهبية لتصميم باقة مجمّعة (All-Access / Multi-Sport Bundle)</p>
+            <div class="table-wrap">
+              <table>
+                <thead id="crossHead"></thead>
+                <tbody id="crossBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Price Tiers Chart -->
+          <div class="panel p-5 lg:col-span-5">
+            <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="tier_title">توزيع شرائح الأسعار الفعلية</h3>
+            <p class="text-xs text-slate-500 mb-4" data-i18n="tier_sub">تحليل حجم العمليات حسب الفئة السعرية المدفوعة</p>
+            <div class="h-64"><canvas id="chartPriceTiers"></canvas></div>
+          </div>
+
+          <!-- Discounts & Open Balances -->
+          <div class="panel p-5 lg:col-span-7">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="font-extrabold text-slate-900 text-base" data-i18n="disc_title">متتبع الخصومات والمستحقات المفتوحة</h3>
+                <p class="text-xs text-slate-500" data-i18n="disc_sub">جميع العمليات المسجل عليها خصومات أو «لحين الاستكمال» أو «استكمال»</p>
+              </div>
+              <div id="discSummaryBadges" class="flex flex-wrap gap-1.5"></div>
+            </div>
+            <div class="table-wrap max-h-64 overflow-y-auto">
+              <table>
+                <thead id="discHead" class="sticky top-0 z-10"></thead>
+                <tbody id="discBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 6: EXECUTIVE REPORT & DATA AUDIT ==================== -->
+      <section id="tab-insights" class="tab-section space-y-6">
+        <!-- 10 Direct Board Q&A -->
+        <div class="panel p-5">
+          <div class="mb-4">
+            <h3 class="font-extrabold text-slate-900 text-base sm:text-lg" data-i18n="exec_qa_title">التقرير التنفيذي المباشر لمجلس الإدارة (إجابات الأسئلة العشرة)</h3>
+            <p class="text-xs text-slate-500" data-i18n="exec_qa_sub">تتحدث الأرقام والإجابات تلقائياً وفقاً للفلاتر المختارة أعلاه</p>
+          </div>
+          <div id="execQaGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+        </div>
+
+        <!-- SWOT / Decisions Grid -->
+        <div id="mgmtDecisionsGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-5"></div>
+
+        <!-- Data Quality & Reconciliation Audit -->
+        <div class="panel p-5 border-l-4 border-emerald-500">
+          <h3 class="font-extrabold text-slate-900 text-base mb-1" data-i18n="audit_title">تدقيق جودة البيانات والمطابقة المالية (Data Quality Audit)</h3>
+          <p class="text-xs text-slate-500 mb-4" data-i18n="audit_sub">شفافية كاملة حول مطابقة الإجماليات، وتوحيد الأسماء العربية المتشابهة، والملاحظات المفتوحة</p>
+          <div id="auditContent" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+<script src="data.js"></script>
+<script>
+// ==================== 1. VERIFIED FULL NOVEMBER 2026 DATASET (234 RECORDS = 323,070.5 EGP) ====================
+// Tuple format: [date, dayAr, sport, trainingType, ageGroup, amount, member, subCode, notes]
+const RAW_DATA = window.COMBAT_SPORTS_DATA || [];
+
+const SPORT_COLORS = {
+  'MMA': '#2563eb',
+  'MT': '#0d9488',
+  'BJJ': '#4f46e5',
+  'Boxing': '#d97706',
+  'Rugby': '#e11d48',
+  'Aikido': '#64748b'
+};
+
+const DAY_ORDER_AR = ['السبت', 'الاحد', 'الاثنين', 'الثلاثاء', 'الاربعاء', 'الخميس', 'الجمعة'];
+const DAY_MAP_EN = {
+  'السبت': 'Saturday',
+  'الاحد': 'Sunday',
+  'الاثنين': 'Monday',
+  'الثلاثاء': 'Tuesday',
+  'الاربعاء': 'Wednesday',
+  'الخميس': 'Thursday',
+  'الجمعة': 'Friday'
+};
+const DAY_SHORT_AR = ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'];
+const DAY_SHORT_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// Normalize Arabic name variants (ى/ي, ة/ه, أ/إ/آ, عبد + space) so repeat visitors aren't split
+function normalizeName(name) {
+  let s = String(name || '').trim().replace(/\s+/g, ' ');
+  s = s.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+  const abds = ['الرحيم','الحميد','الباري','الرحمن','الكريم','الفتاح','المنعم','الله','النبي','الملك'];
+  for (const w of abds) s = s.replace('عبد ' + w, 'عبد' + w);
+  return s;
+}
+
+// Parse records into rich objects
+const ALL_RECORDS = RAW_DATA.map((r, idx) => {
+  const [date, dayAr, sport, type, age, amount, member, code, notes] = r;
+  let txType = 'Monthly';
+  if (notes === 'استكمال') txType = 'Completion';
+  else if (amount <= 1000) txType = 'Session';
+  return {
+    id: idx + 1,
+    date,
+    dayAr,
+    dayEn: DAY_MAP_EN[dayAr] || dayAr,
+    sport, // BJJ in both AR & EN
+    type,  // PT | Group
+    age,   // Kids | Adults
+    amount: Number(amount),
+    member,
+    memberNorm: normalizeName(member),
+    code,
+    notes,
+    txType // Session | Monthly | Completion
+  };
+});
+
+const ACTIVE_DATES_SET = new Set(ALL_RECORDS.map(r => r.date));
+
+// ==================== 2. APPLICATION STATE ====================
+let currentLang = 'ar';
+let currentTab = 'overview';
+let trendMode = 'revenue';
+let currentJourneyCat = 'Converted';
+
+// Committed date range (null = all days)
+let committedStart = null;
+let committedEnd = null;
+// Draft date range while calendar popover is open
+let draftStart = null;
+let draftEnd = null;
+let hoverDate = null;
+let isCalendarOpen = false;
+
+let filteredData = [...ALL_RECORDS];
+const charts = {};
+
+// ==================== 3. BILINGUAL DICTIONARY ====================
+const I18N = {
+  ar: {
+    brandTitle: 'تحليل الألعاب القتالية',
+    brandSub: 'نوفمبر 2026 • كامل الشهر',
+    navLabel: 'لوحات التحليل',
+    nav_overview: 'النظرة التنفيذية',
+    nav_sports: 'أداء الرياضات والسجل',
+    nav_trends: 'الأيام والاتجاهات',
+    nav_ptkids: 'البرايفت والجروبات والأطفال',
+    nav_sessions: 'الحصص والتحويلات',
+    nav_insights: 'التقرير التنفيذي والتدقيق',
+    side_reconciled: 'حالة المطابقة',
+    side_records: 'إجمالي السجلات',
+    side_rev: 'إجمالي الشهر',
+    btn_print: 'طباعة / PDF',
+    btn_reset: 'إعادة تعيين',
+    langToggle: 'English',
+    currency: 'ج.م',
+    all_sports: 'كل الرياضات (6)',
+    all_types: 'الكل (PT + Group)',
+    only_pt: 'تدريب خاص (PT)',
+    only_group: 'جروبات (Group)',
+    all_ages: 'كل الأعمار (بالغين + أطفال)',
+    only_adults: 'البالغين (Adults)',
+    only_kids: 'الأطفال (Kids / K)',
+    all_days_wk: 'كل أيام الأسبوع',
+    cal_month: 'نوفمبر 2026',
+    cal_all_days: 'جميع الأيام',
+    cal_active_legend: 'يوم به اشتراكات',
+    cal_clear: 'مسح',
+    cal_done: 'تم',
+    cal_hint_start: 'اضغط على يوم البداية ثم يوم النهاية',
+    cal_hint_end: 'اختر يوم النهاية (أو اضغط «تم» ليوم واحد)',
+    cal_all_label: 'جميع الأيام (7–30 نوفمبر)',
+    hero_badge: 'التقرير الإداري المعتمد • نوفمبر 2026',
+    hero_unique: 'مشتركون فريدون',
+    hero_avg: 'متوسط العملية',
+    chart_rev_sport: 'الإيرادات حسب الرياضة',
+    chart_rev_sport_sub: 'مساهمة كل نشاط في إجمالي الدخل المحقق',
+    chart_share_sport: 'توزيع عدد الاشتراكات',
+    chart_share_sport_sub: 'الحصة النسبية لكل رياضة من إجمالي العمليات',
+    sp_chart_vol: 'توزيع الحصص الفردية مقابل الباقات الشهرية',
+    sp_chart_vol_sub: 'مقارنة حجم الحصص والباقات داخل كل رياضة',
+    sp_chart_avg: 'متوسط قيمة الاشتراك لكل رياضة',
+    sp_chart_avg_sub: 'يكشف الفجوة بين الرياضات ذات الباقات والرياضات بنظام الحصة فقط',
+    sp_table_title: 'جدول التقييم الشامل لأداء الرياضات',
+    sp_table_sub: 'مرتبة حسب أعلى إيرادات — مع دمج الأطفال (K) والبرايفت (PT) دون ازدواجية',
+    ledger_title: 'سجل الاشتراكات التفصيلي (بدون أرقام الإيصالات)',
+    ledger_ph: 'ابحث باسم المتدرب أو الملاحظات...',
+    tr_daily_title: 'الاتجاه اليومي للاشتراكات والإيرادات',
+    tr_daily_sub: 'تطور النشاط اليومي عبر تواريخ النطاق الزمني المحدد',
+    mode_rev: 'الإيرادات',
+    mode_cnt: 'عدد الاشتراكات',
+    tr_weekday_title: 'مقارنة أيام الأسبوع (الأعداد والإيرادات)',
+    tr_weekday_sub: 'تحديد أيام الذروة والأيام الهادئة لتوجيه الحملات والعروض',
+    tr_weekday_tbl: 'جدول أداء أيام الأسبوع',
+    tr_weekday_tbl_sub: 'مع متوسط الأداء لكل تكرار يومي خلال الفترة',
+    tr_matrix_title: 'مصفوفة النشاط: الرياضة × يوم الأسبوع',
+    tr_matrix_sub: 'توضح الأيام التي تتركز فيها كل رياضة بدقة',
+    pt_donut_title: 'التدريب الخاص (PT) مقابل الجروبات',
+    pt_donut_sub: 'مقارنة حصة الأعداد مقابل حصة الإيرادات',
+    pt_sport_chart: 'توزيع PT وGroup داخل كل رياضة',
+    pt_sport_chart_sub: 'الرياضات الأكثر طلباً للتدريب الشخصي مقارنة بالجروبات',
+    pt_table_title: 'جدول مقارنة البرايفت (PT) والجروبات (Group) لكل رياضة',
+    pt_table_sub: 'دون أي ازدواجية في العد — كل سجل يُصنف وفقاً لطبيعته الفعلية',
+    kids_table_title: 'تحليل قطاع الأطفال (K) مقابل البالغين لكل رياضة',
+    kids_table_sub: 'تُدمج اشتراكات الأطفال ضمن رياضتها الأساسية وتُفصل هنا لقياس فرص النمو',
+    kids_pt_badge: 'تقاطع الأطفال + التدريب الخاص (M.T.K.PT)',
+    kids_pt_title: 'معالجة دقيقة بدون ازدواجية',
+    sc_chart_sess: 'الحصص الفردية (Drop-in) لكل لعبة',
+    sc_chart_sess_sub: 'عدد الحصص الفردية ومقارنتها بإيرادات الحصص داخل كل رياضة',
+    sc_chart_journey: 'توزيع رحلات المشتركين (التحويل والاحتفاظ)',
+    sc_chart_journey_sub: 'تصنيف كل متدرب فريد بناءً على سلوكه الفعلي خلال الفترة',
+    sc_funnel_title: 'قمع تحويل الحصص إلى اشتراك شهري حسب كل رياضة',
+    sc_funnel_sub: 'كم شخصاً بدأ بحصة، كم تحوّل لشهري، كم تكرر بالحصة، وكم حضر مرة ولم يعد',
+    sc_explorer_title: 'متتبع رحلة كل متدرب (من تحوّل • من تكرر بالحصة • من لم يعد)',
+    sc_explorer_sub: 'اضغط على أي شريحة لاستعراض أسماء المتدربين وسجل زياراتهم الكامل والإجراء التسويقي المقترح',
+    vip_title: 'أعلى 10 مشتركين إنفاقاً (VIP LTV)',
+    vip_sub: 'العملاء الأعلى قيمة إجمالية خلال الفترة المختارة',
+    cross_title: 'المشتركون في أكثر من رياضة (Cross-Training)',
+    cross_sub: 'فرصة ذهبية لتصميم باقة مجمّعة (Multi-Sport Bundle)',
+    tier_title: 'توزيع شرائح الأسعار الفعلية',
+    tier_sub: 'تحليل حجم العمليات حسب الفئة السعرية المدفوعة',
+    disc_title: 'متتبع الخصومات والمستحقات المفتوحة',
+    disc_sub: 'جميع العمليات المسجل عليها خصومات أو «لحين الاستكمال» أو «استكمال»',
+    exec_qa_title: 'التقرير التنفيذي المباشر لمجلس الإدارة (إجابات الأسئلة العشرة)',
+    exec_qa_sub: 'تتحدث الأرقام والإجابات تلقائياً وفقاً للفلاتر المختارة أعلاه',
+    audit_title: 'تدقيق جودة البيانات والمطابقة المالية (Data Quality Audit)',
+    audit_sub: 'شفافية كاملة حول مطابقة الإجماليات وتوحيد الأسماء العربية والملاحظات المفتوحة',
+    tabTitles: {
+      overview: 'النظرة التنفيذية الشاملة',
+      sports: 'تحليل أداء الرياضات والسجل الكامل',
+      trends: 'تحليل أيام الاشتراك والاتجاه اليومي',
+      ptkids: 'التدريب الخاص (PT) والجروبات والأطفال (K)',
+      sessions: 'تحليل الحصص الفردية ورحلة التحويل للشهري',
+      insights: 'التقرير التنفيذي لمجلس الإدارة وتدقيق البيانات'
+    }
+  },
+  en: {
+    brandTitle: 'Combat Sports Analytics',
+    brandSub: 'Nov 2026 • Full Month',
+    navLabel: 'Analytics Views',
+    nav_overview: 'Executive Overview',
+    nav_sports: 'Sports & Ledger',
+    nav_trends: 'Days & Trends',
+    nav_ptkids: 'PT, Group & Kids',
+    nav_sessions: 'Sessions & Conversions',
+    nav_insights: 'Executive Report & Audit',
+    side_reconciled: 'Reconciliation',
+    side_records: 'Total Records',
+    side_rev: 'Full Month Rev',
+    btn_print: 'Print / PDF',
+    btn_reset: 'Reset Filters',
+    langToggle: 'العربية',
+    currency: 'EGP',
+    all_sports: 'All Sports (6)',
+    all_types: 'All Types (PT + Group)',
+    only_pt: 'Personal Training (PT)',
+    only_group: 'Group Training',
+    all_ages: 'All Ages (Adults + Kids)',
+    only_adults: 'Adults Only',
+    only_kids: 'Kids Only (K)',
+    all_days_wk: 'All Weekdays',
+    cal_month: 'November 2026',
+    cal_all_days: 'All Days',
+    cal_active_legend: 'Active sales day',
+    cal_clear: 'Clear',
+    cal_done: 'Done',
+    cal_hint_start: 'Click start date, then click end date',
+    cal_hint_end: 'Select end date (or click Done for single day)',
+    cal_all_label: 'All Days (Nov 7–30)',
+    hero_badge: 'Verified Executive Report • November 2026',
+    hero_unique: 'Unique Members',
+    hero_avg: 'Avg Ticket',
+    chart_rev_sport: 'Revenue by Sport',
+    chart_rev_sport_sub: 'Contribution of each activity to total revenue',
+    chart_share_sport: 'Subscription Share by Sport',
+    chart_share_sport_sub: 'Percentage share of total transactions per sport',
+    sp_chart_vol: 'Drop-in Sessions vs Monthly Packages',
+    sp_chart_vol_sub: 'Volume breakdown inside each sport',
+    sp_chart_avg: 'Average Ticket Value by Sport',
+    sp_chart_avg_sub: 'Highlights gap between package-driven vs drop-in-only sports',
+    sp_table_title: 'Comprehensive Sports Performance Table',
+    sp_table_sub: 'Ranked by revenue — Kids (K) & PT merged into base sport with zero double-counting',
+    ledger_title: 'Detailed Subscription Ledger (Receipt # Excluded)',
+    ledger_ph: 'Search member name or notes...',
+    tr_daily_title: 'Daily Subscription & Revenue Trend',
+    tr_daily_sub: 'Daily trajectory across the selected date range',
+    mode_rev: 'Revenue',
+    mode_cnt: 'Subscriptions',
+    tr_weekday_title: 'Weekday Performance Comparison',
+    tr_weekday_sub: 'Pinpoint peak and quiet days to time promotions',
+    tr_weekday_tbl: 'Weekday Breakdown Table',
+    tr_weekday_tbl_sub: 'Including average performance per day occurrence',
+    tr_matrix_title: 'Activity Matrix: Sport × Day of Week',
+    tr_matrix_sub: 'Reveals exact day concentration per sport (e.g., Rugby on Tue, Aikido on Fri/Sat)',
+    pt_donut_title: 'Personal Training (PT) vs Group',
+    pt_donut_sub: 'Comparing transaction share vs revenue share',
+    pt_sport_chart: 'PT vs Group Breakdown by Sport',
+    pt_sport_chart_sub: 'Which sports drive private coaching vs group classes',
+    pt_table_title: 'PT vs Group Detailed Comparison by Sport',
+    pt_table_sub: 'Zero duplication — each record classified strictly by actual subscription type',
+    kids_table_title: 'Kids (K) vs Adults Breakdown by Sport',
+    kids_table_sub: 'Kids records remain unified under base sport and isolated here for growth tracking',
+    kids_pt_badge: 'Kids + Private Training Intersection (M.T.K.PT)',
+    kids_pt_title: 'Zero Double-Counting Accounting',
+    sc_chart_sess: 'Drop-in Sessions by Sport',
+    sc_chart_sess_sub: 'Session volume vs session revenue across all sports',
+    sc_chart_journey: 'Member Conversion & Retention Mix',
+    sc_chart_journey_sub: 'Every unique member classified by actual behavioral journey',
+    sc_funnel_title: 'Session-to-Monthly Conversion Funnel by Sport',
+    sc_funnel_sub: 'Tracks drop-in starters, conversions to monthly, repeat drop-ins, and one-time churn',
+    sc_explorer_title: 'Interactive Member Journey Explorer',
+    sc_explorer_sub: 'Click any segment to inspect member names, visit timelines, and recommended actions',
+    vip_title: 'Top 10 Highest-Spend Members (VIP LTV)',
+    vip_sub: 'Highest cumulative spenders in the selected view',
+    cross_title: 'Multi-Sport Members (Cross-Training)',
+    cross_sub: 'Prime audience for a Multi-Sport / All-Access bundle',
+    tier_title: 'Actual Price Tier Distribution',
+    tier_sub: 'Transaction counts grouped by paid price bracket',
+    disc_title: 'Discounts & Open Balances Tracker',
+    disc_sub: 'All records flagged with discounts, pending balance, or completion payments',
+    exec_qa_title: 'Board Executive Report (Direct Answers to 10 Key Questions)',
+    exec_qa_sub: 'Figures and insights recalculate dynamically based on active filters',
+    audit_title: 'Data Quality & Financial Reconciliation Audit',
+    audit_sub: 'Full transparency on sheet reconciliation, Arabic name normalization, and open balances',
+    tabTitles: {
+      overview: 'Executive Overview',
+      sports: 'Sports Performance & Ledger',
+      trends: 'Subscription Days & Trends',
+      ptkids: 'PT vs Group & Kids Analysis',
+      sessions: 'Drop-in Sessions & Conversion Analytics',
+      insights: 'Board Executive Report & Data Audit'
+    }
+  }
+};
+
+function t(k) { return I18N[currentLang][k] || k; }
+function fmtNum(n, dec = 0) {
+  return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+function fmtCur(n) {
+  const dec = Math.abs(n - Math.round(n)) > 0.001 ? 1 : 0;
+  return `${fmtNum(n, dec)} ${t('currency')}`;
+}
+function fmtPct(n) { return `${Number(n || 0).toFixed(1)}%`; }
+function fmtDateShort(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return currentLang === 'ar' ? `${parseInt(d)} نوفمبر` : `Nov ${parseInt(d)}`;
+}
+function dayLabel(dayAr) { return currentLang === 'ar' ? dayAr : (DAY_MAP_EN[dayAr] || dayAr); }
+
+// ==================== 4. SMART AUTO-HIDE HEADER ON SCROLL ====================
+let lastScrollY = window.scrollY;
+let upScrollAccum = 0;
+window.addEventListener('scroll', () => {
+  if (isCalendarOpen) return;
+  const shell = document.getElementById('stickyShell');
+  const currY = window.scrollY;
+  const delta = currY - lastScrollY;
+  if (currY < 60) {
+    shell.classList.remove('nav-hidden');
+    upScrollAccum = 0;
+  } else if (delta > 6) {
+    shell.classList.add('nav-hidden');
+    upScrollAccum = 0;
+  } else if (delta < 0) {
+    upScrollAccum += Math.abs(delta);
+    if (upScrollAccum > 75) {
+      shell.classList.remove('nav-hidden');
+    }
+  }
+  lastScrollY = currY;
+}, { passive: true });
+
+// ==================== 5. NAVIGATION & LANGUAGE ====================
+function toggleSidebar(show) {
+  const sb = document.getElementById('sidebar');
+  const bd = document.getElementById('mobileBackdrop');
+  if (show) { sb.classList.add('open'); bd.classList.remove('hidden'); }
+  else { sb.classList.remove('open'); bd.classList.add('hidden'); }
+}
+
+function switchTab(tabId) {
+  currentTab = tabId;
+  document.querySelectorAll('.tab-section').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + tabId).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tabId);
+  });
+  document.getElementById('headerMainTitle').textContent = I18N[currentLang].tabTitles[tabId];
+  toggleSidebar(false);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  renderActiveTab();
+}
+
+function toggleLanguage() {
+  currentLang = currentLang === 'ar' ? 'en' : 'ar';
+  document.documentElement.lang = currentLang;
+  document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+  renderStaticUI();
+  populateFilterDropdowns(true);
+  updateDatePickerLabel();
+  renderCalendarGrid();
+  renderAll();
+}
+
+function renderStaticUI() {
+  document.getElementById('brandTitle').textContent = t('brandTitle');
+  document.getElementById('brandSub').textContent = t('brandSub');
+  document.getElementById('navLabel').textContent = t('navLabel');
+  document.getElementById('langToggleText').textContent = t('langToggle');
+  document.getElementById('headerMainTitle').textContent = I18N[currentLang].tabTitles[currentTab];
+  document.getElementById('calMonthTitle').textContent = t('cal_month');
+  document.getElementById('ledgerSearch').placeholder = t('ledger_ph');
+  document.getElementById('journeySearch').placeholder = currentLang === 'ar' ? 'بحث بالاسم أو الرياضة...' : 'Search member or sport...';
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    if (I18N[currentLang][key]) el.textContent = I18N[currentLang][key];
+  });
+  document.getElementById('sideTotalRev').textContent = fmtCur(323070.5);
+}
+
+function populateFilterDropdowns(preserve = false) {
+  const sEl = document.getElementById('filterSport');
+  const tEl = document.getElementById('filterType');
+  const aEl = document.getElementById('filterAge');
+  const dEl = document.getElementById('filterDay');
+
+  const prevS = preserve ? sEl.value : 'ALL';
+  const prevT = preserve ? tEl.value : 'ALL';
+  const prevA = preserve ? aEl.value : 'ALL';
+  const prevD = preserve ? dEl.value : 'ALL';
+
+  const sports = ['BJJ', 'MMA', 'MT', 'Boxing', 'Rugby', 'Aikido'];
+  sEl.innerHTML = `<option value="ALL">${t('all_sports')}</option>` + sports.map(s => `<option value="${s}">${s}</option>`).join('');
+  tEl.innerHTML = `<option value="ALL">${t('all_types')}</option><option value="PT">${t('only_pt')}</option><option value="Group">${t('only_group')}</option>`;
+  aEl.innerHTML = `<option value="ALL">${t('all_ages')}</option><option value="Adults">${t('only_adults')}</option><option value="Kids">${t('only_kids')}</option>`;
+  dEl.innerHTML = `<option value="ALL">${t('all_days_wk')}</option>` + DAY_ORDER_AR.map(d => `<option value="${d}">${dayLabel(d)}</option>`).join('');
+
+  sEl.value = prevS; tEl.value = prevT; aEl.value = prevA; dEl.value = prevD;
+}
+
+// ==================== 6. SMART 2-CLICK CALENDAR DATE RANGE PICKER ====================
+function toggleDatePicker() {
+  const pop = document.getElementById('calendarPopover');
+  isCalendarOpen = !isCalendarOpen;
+  if (isCalendarOpen) {
+    draftStart = committedStart;
+    draftEnd = committedEnd;
+    hoverDate = null;
+    document.getElementById('stickyShell').classList.remove('nav-hidden');
+    renderCalendarGrid();
+    pop.classList.remove('hidden');
+  } else {
+    pop.classList.add('hidden');
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const wrap = document.getElementById('datePickerWrapper');
+  if (isCalendarOpen && wrap && !wrap.contains(e.target)) {
+    isCalendarOpen = false;
+    document.getElementById('calendarPopover').classList.add('hidden');
+  }
+});
+
+function selectAllDatesImmediate() {
+  committedStart = null; committedEnd = null;
+  draftStart = null; draftEnd = null;
+  isCalendarOpen = false;
+  document.getElementById('calendarPopover').classList.add('hidden');
+  updateDatePickerLabel();
+  applyFilters();
+}
+
+function clearCalendarDraft() {
+  draftStart = null; draftEnd = null; hoverDate = null;
+  renderCalendarGrid();
+}
+
+function commitDateRange() {
+  if (draftStart && !draftEnd) {
+    committedStart = draftStart;
+    committedEnd = draftStart;
+  } else if (draftStart && draftEnd) {
+    committedStart = draftStart <= draftEnd ? draftStart : draftEnd;
+    committedEnd = draftStart <= draftEnd ? draftEnd : draftStart;
+  } else {
+    committedStart = null;
+    committedEnd = null;
+  }
+  isCalendarOpen = false;
+  document.getElementById('calendarPopover').classList.add('hidden');
+  updateDatePickerLabel();
+  applyFilters();
+}
+
+function onCalDayClick(iso) {
+  if (!draftStart || (draftStart && draftEnd)) {
+    // First click: set start, keep calendar open without filtering yet
+    draftStart = iso;
+    draftEnd = null;
+    renderCalendarGrid();
+  } else {
+    // Second click: set end, commit & filter immediately!
+    draftEnd = iso;
+    commitDateRange();
+  }
+}
+
+function onCalDayHover(iso) {
+  if (draftStart && !draftEnd) {
+    hoverDate = iso;
+    renderCalendarGrid();
+  }
+}
+
+function updateDatePickerLabel() {
+  const lbl = document.getElementById('datePickerLabel');
+  if (!committedStart) {
+    lbl.textContent = t('cal_all_label');
+  } else if (committedStart === committedEnd) {
+    lbl.textContent = fmtDateShort(committedStart);
+  } else {
+    lbl.textContent = `${fmtDateShort(committedStart)} — ${fmtDateShort(committedEnd)}`;
+  }
+}
+
+function renderCalendarGrid() {
+  const wk = document.getElementById('calWeekdays');
+  const grid = document.getElementById('calDaysGrid');
+  const hint = document.getElementById('calHint');
+  const headers = currentLang === 'ar' ? DAY_SHORT_AR : DAY_SHORT_EN;
+  wk.innerHTML = headers.map(h => `<div>${h}</div>`).join('');
+
+  hint.textContent = (draftStart && !draftEnd) ? t('cal_hint_end') : t('cal_hint_start');
+
+  // Nov 1, 2026 is Sunday (day index 0) -> 30 days
+  const rStart = draftStart && (draftEnd || hoverDate) ? (draftStart <= (draftEnd || hoverDate) ? draftStart : (draftEnd || hoverDate)) : draftStart;
+  const rEnd = draftStart && (draftEnd || hoverDate) ? (draftStart <= (draftEnd || hoverDate) ? (draftEnd || hoverDate) : draftStart) : draftStart;
+
+  let html = '';
+  for (let d = 1; d <= 30; d++) {
+    const iso = `2026-11-${String(d).padStart(2, '0')}`;
+    const hasData = ACTIVE_DATES_SET.has(iso);
+    let cls = 'cal-day';
+    if (rStart && iso === rStart) cls += ' range-start';
+    else if (rEnd && iso === rEnd) cls += ' range-end';
+    else if (rStart && rEnd && iso > rStart && iso < rEnd) cls += ' in-range';
+    if (!hasData) cls += ' opacity-45';
+    html += `<div class="${cls}" onclick="onCalDayClick('${iso}')" onmouseenter="onCalDayHover('${iso}')">
+      <span>${d}</span>
+      ${hasData ? '<span class="active-dot"></span>' : ''}
+    </div>`;
+  }
+  grid.innerHTML = html;
+}
+
+// ==================== 7. FILTERING ENGINE ====================
+function resetAllFilters() {
+  document.getElementById('filterSport').value = 'ALL';
+  document.getElementById('filterType').value = 'ALL';
+  document.getElementById('filterAge').value = 'ALL';
+  document.getElementById('filterDay').value = 'ALL';
+  committedStart = null; committedEnd = null; draftStart = null; draftEnd = null;
+  updateDatePickerLabel();
+  applyFilters();
+}
+
+function applyFilters() {
+  const sp = document.getElementById('filterSport').value;
+  const tp = document.getElementById('filterType').value;
+  const ag = document.getElementById('filterAge').value;
+  const dy = document.getElementById('filterDay').value;
+
+  filteredData = ALL_RECORDS.filter(r => {
+    if (sp !== 'ALL' && r.sport !== sp) return false;
+    if (tp !== 'ALL' && r.type !== tp) return false;
+    if (ag !== 'ALL' && r.age !== ag) return false;
+    if (dy !== 'ALL' && r.dayAr !== dy) return false;
+    if (committedStart && r.date < committedStart) return false;
+    if (committedEnd && r.date > committedEnd) return false;
+    return true;
+  });
+
+  const totRev = filteredData.reduce((s, r) => s + r.amount, 0);
+  document.getElementById('liveCountBadge').textContent = `${filteredData.length} / ${ALL_RECORDS.length}`;
+  document.getElementById('currentTabSubtitle').textContent = currentLang === 'ar'
+    ? `النتائج المعروضة: ${filteredData.length} عملية • إجمالي الإيرادات ${fmtCur(totRev)}`
+    : `Showing ${filteredData.length} records • Total Revenue ${fmtCur(totRev)}`;
+
+  renderAll();
+}
+
+// ==================== 8. ANALYTICS AGGREGATORS ====================
+function computeAnalytics(data) {
+  const totalCount = data.length;
+  const totalRev = data.reduce((s, r) => s + r.amount, 0);
+  const uniqueMembers = new Set(data.map(r => r.memberNorm)).size;
+  const avgTicket = totalCount ? totalRev / totalCount : 0;
+
+  const sportsOrder = ['MMA', 'MT', 'BJJ', 'Boxing', 'Rugby', 'Aikido'];
+  const bySportMap = {};
+  for (const sp of sportsOrder) {
+    bySportMap[sp] = {
+      sport: sp, count: 0, rev: 0, membersSet: new Set(),
+      ptCount: 0, ptRev: 0, grpCount: 0, grpRev: 0,
+      kidsCount: 0, kidsRev: 0, kidsPtCount: 0, adultsCount: 0, adultsRev: 0,
+      sessCount: 0, sessRev: 0, monCount: 0, monRev: 0, compCount: 0
+    };
+  }
+
+  for (const r of data) {
+    const s = bySportMap[r.sport];
+    if (!s) continue;
+    s.count++; s.rev += r.amount; s.membersSet.add(r.memberNorm);
+    if (r.type === 'PT') { s.ptCount++; s.ptRev += r.amount; } else { s.grpCount++; s.grpRev += r.amount; }
+    if (r.age === 'Kids') { s.kidsCount++; s.kidsRev += r.amount; if (r.type === 'PT') s.kidsPtCount++; }
+    else { s.adultsCount++; s.adultsRev += r.amount; }
+    if (r.txType === 'Session') { s.sessCount++; s.sessRev += r.amount; }
+    else if (r.txType === 'Monthly') { s.monCount++; s.monRev += r.amount; }
+    else { s.compCount++; }
+  }
+
+  const bySport = Object.values(bySportMap).map(s => ({
+    ...s,
+    uniqueMembers: s.membersSet.size,
+    avg: s.count ? s.rev / s.count : 0,
+    countPct: totalCount ? (s.count / totalCount * 100) : 0,
+    revPct: totalRev ? (s.rev / totalRev * 100) : 0,
+    ptPct: s.count ? (s.ptCount / s.count * 100) : 0,
+    grpPct: s.count ? (s.grpCount / s.count * 100) : 0,
+    kidsPct: s.count ? (s.kidsCount / s.count * 100) : 0,
+    ptAvg: s.ptCount ? s.ptRev / s.ptCount : 0,
+    grpAvg: s.grpCount ? s.grpRev / s.grpCount : 0
+  })).sort((a, b) => b.rev - a.rev);
+
+  // Days of week
+  const byDay = DAY_ORDER_AR.map(dAr => {
+    const sub = data.filter(r => r.dayAr === dAr);
+    const dates = new Set(sub.map(r => r.date)).size;
+    const rev = sub.reduce((s, r) => s + r.amount, 0);
+    return {
+      dayAr: dAr, dayLabel: dayLabel(dAr), count: sub.length, dates, rev,
+      avgTicket: sub.length ? rev / sub.length : 0,
+      avgPerOcc: dates ? sub.length / dates : 0,
+      avgRevPerOcc: dates ? rev / dates : 0,
+      countPct: totalCount ? sub.length / totalCount * 100 : 0,
+      revPct: totalRev ? rev / totalRev * 100 : 0
+    };
+  });
+
+  // Daily trend
+  const dateMap = {};
+  for (const r of data) {
+    if (!dateMap[r.date]) dateMap[r.date] = { date: r.date, dayAr: r.dayAr, count: 0, rev: 0 };
+    dateMap[r.date].count++; dateMap[r.date].rev += r.amount;
+  }
+  const byDate = Object.values(dateMap).sort((a, b) => a.date.localeCompare(b.date));
+
+  // Member Journeys (Global across filtered data)
+  const memberMap = {};
+  const sortedData = [...data].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  for (const r of sortedData) {
+    if (!memberMap[r.memberNorm]) {
+      memberMap[r.memberNorm] = {
+        member: r.member, memberNorm: r.memberNorm, records: [],
+        sportsSet: new Set(), totalSpend: 0, sessCount: 0, monCount: 0, compCount: 0
+      };
+    }
+    const m = memberMap[r.memberNorm];
+    m.records.push(r);
+    m.sportsSet.add(r.sport);
+    m.totalSpend += r.amount;
+    if (r.txType === 'Session') m.sessCount++;
+    else if (r.txType === 'Monthly') m.monCount++;
+    else m.compCount++;
+  }
+
+  const journeys = Object.values(memberMap).map(m => {
+    const firstTx = m.records[0].txType;
+    let category = 'DirectMonthly';
+    if (m.sessCount > 0 && m.monCount > 0) {
+      category = firstTx === 'Session' ? 'Converted' : 'MonthlyPlusSession';
+    } else if (m.sessCount >= 2 && m.monCount === 0) {
+      category = 'RepeatSession';
+    } else if (m.sessCount === 1 && m.monCount === 0) {
+      category = 'OneTimeSession';
+    }
+    return {
+      ...m,
+      sports: Array.from(m.sportsSet),
+      category,
+      firstDate: m.records[0].date,
+      lastDate: m.records[m.records.length - 1].date
+    };
+  });
+
+  // Per-Sport Conversion Funnel
+  const sportFunnel = sportsOrder.map(sp => {
+    const sub = sortedData.filter(r => r.sport === sp);
+    const mMap = {};
+    for (const r of sub) {
+      if (!mMap[r.memberNorm]) mMap[r.memberNorm] = [];
+      mMap[r.memberNorm].push(r);
+    }
+    let converted = 0, repeatSess = 0, oneTimeSess = 0, monPlus = 0, directMon = 0;
+    for (const recs of Object.values(mMap)) {
+      const nS = recs.filter(x => x.txType === 'Session').length;
+      const nM = recs.filter(x => x.txType === 'Monthly').length;
+      if (nS > 0 && nM > 0) { if (recs[0].txType === 'Session') converted++; else monPlus++; }
+      else if (nS >= 2 && nM === 0) repeatSess++;
+      else if (nS === 1 && nM === 0) oneTimeSess++;
+      else directMon++;
+    }
+    const startedSess = converted + repeatSess + oneTimeSess;
+    const sessTxs = sub.filter(r => r.txType === 'Session');
+    return {
+      sport: sp,
+      sessCount: sessTxs.length,
+      sessRev: sessTxs.reduce((s, r) => s + r.amount, 0),
+      startedSess, converted, repeatSess, oneTimeSess, monPlus, directMon,
+      convRate: startedSess ? (converted / startedSess * 100) : 0
+    };
+  });
+
+  const ptRecs = data.filter(r => r.type === 'PT');
+  const grpRecs = data.filter(r => r.type === 'Group');
+  const kidsRecs = data.filter(r => r.age === 'Kids');
+  const sessRecs = data.filter(r => r.txType === 'Session');
+  const monRecs = data.filter(r => r.txType === 'Monthly');
+
+  return {
+    totalCount, totalRev, uniqueMembers, avgTicket,
+    bySport, byDay, byDate, journeys, sportFunnel,
+    ptCount: ptRecs.length, ptRev: ptRecs.reduce((s, r) => s + r.amount, 0),
+    grpCount: grpRecs.length, grpRev: grpRecs.reduce((s, r) => s + r.amount, 0),
+    kidsCount: kidsRecs.length, kidsRev: kidsRecs.reduce((s, r) => s + r.amount, 0),
+    kidsPtRecs: data.filter(r => r.age === 'Kids' && r.type === 'PT'),
+    sessCount: sessRecs.length, sessRev: sessRecs.reduce((s, r) => s + r.amount, 0),
+    monCount: monRecs.length, monRev: monRecs.reduce((s, r) => s + r.amount, 0)
+  };
+}
+
+// ==================== 9. CHART HELPER ====================
+function makeChart(id, config) {
+  if (charts[id]) charts[id].destroy();
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx, config);
+}
+
+// ==================== 10. RENDER FUNCTIONS ====================
+function renderAll() {
+  renderActiveTab();
+}
+
+function renderActiveTab() {
+  const stats = computeAnalytics(filteredData);
+  if (currentTab === 'overview') renderOverview(stats);
+  else if (currentTab === 'sports') renderSports(stats);
+  else if (currentTab === 'trends') renderTrends(stats);
+  else if (currentTab === 'ptkids') renderPtKids(stats);
+  else if (currentTab === 'sessions') renderSessions(stats);
+  else if (currentTab === 'insights') renderInsights(stats);
+}
+
+// ----- TAB 1: OVERVIEW -----
+function renderOverview(s) {
+  const activeSports = s.bySport.filter(x => x.count > 0);
+  const topByCount = [...activeSports].sort((a, b) => b.count - a.count)[0];
+  const topByRev = activeSports[0];
+  const topDayByCount = [...s.byDay].sort((a, b) => b.count - a.count)[0];
+  const topDayByRev = [...s.byDay].sort((a, b) => b.rev - a.rev)[0];
+
+  document.getElementById('heroBadge').textContent = t('hero_badge');
+  document.getElementById('heroUniqueVal').textContent = fmtNum(s.uniqueMembers);
+  document.getElementById('heroAvgVal').textContent = fmtCur(s.avgTicket);
+
+  if (s.totalCount === 0) {
+    document.getElementById('heroHeadline').textContent = currentLang === 'ar' ? 'لا توجد بيانات مطابقة للفلاتر الحالية' : 'No records match the current filters';
+    document.getElementById('heroSubline').textContent = '';
+  } else {
+    document.getElementById('heroHeadline').textContent = currentLang === 'ar'
+      ? `إجمالي إيرادات ${fmtCur(s.totalRev)} عبر ${fmtNum(s.totalCount)} اشتراكاً — وتتصدر ${topByRev.sport} الإيرادات بـ ${fmtPct(topByRev.revPct)}`
+      : `Total revenue hit ${fmtCur(s.totalRev)} across ${fmtNum(s.totalCount)} records — ${topByRev.sport} leads revenue at ${fmtPct(topByRev.revPct)}`;
+    document.getElementById('heroSubline').textContent = currentLang === 'ar'
+      ? `الباقات الشهرية تولّد ${fmtPct(s.totalRev ? s.monRev/s.totalRev*100 : 0)} من الدخل رغم أن الحصص الفردية تمثل ${fmtPct(s.totalCount ? s.sessCount/s.totalCount*100 : 0)} من إجمالي العمليات — فرصة تحويل عالية.`
+      : `Monthly packages drive ${fmtPct(s.totalRev ? s.monRev/s.totalRev*100 : 0)} of income even though drop-in sessions account for ${fmtPct(s.totalCount ? s.sessCount/s.totalCount*100 : 0)} of volume — high conversion upside.`;
+  }
+
+  const kpis = [
+    {
+      label: currentLang === 'ar' ? 'إجمالي الإيرادات' : 'Total Revenue',
+      val: fmtCur(s.totalRev),
+      sub: currentLang === 'ar' ? `الباقات الشهرية: ${fmtCur(s.monRev)}` : `Monthly Packages: ${fmtCur(s.monRev)}`,
+      color: 'text-blue-600 bg-blue-50'
+    },
+    {
+      label: currentLang === 'ar' ? 'إجمالي الاشتراكات' : 'Total Subscriptions',
+      val: fmtNum(s.totalCount),
+      sub: currentLang === 'ar' ? `${fmtNum(s.uniqueMembers)} متدرباً فريداً عبر ${activeSports.length} رياضات` : `${fmtNum(s.uniqueMembers)} unique members across ${activeSports.length} sports`,
+      color: 'text-indigo-600 bg-indigo-50'
+    },
+    {
+      label: currentLang === 'ar' ? 'الأكثر إقبالاً (عدداً)' : 'Most Popular Sport',
+      val: topByCount ? topByCount.sport : '—',
+      sub: topByCount ? `${fmtNum(topByCount.count)} (${fmtPct(topByCount.countPct)})` : '—',
+      color: 'text-teal-600 bg-teal-50'
+    },
+    {
+      label: currentLang === 'ar' ? 'الأعلى إيراداً' : 'Top Revenue Sport',
+      val: topByRev ? topByRev.sport : '—',
+      sub: topByRev ? `${fmtCur(topByRev.rev)} (${fmtPct(topByRev.revPct)})` : '—',
+      color: 'text-emerald-600 bg-emerald-50'
+    },
+    {
+      label: currentLang === 'ar' ? 'أكثر أيام الأسبوع نشاطاً' : 'Busiest Weekday',
+      val: topDayByCount && topDayByCount.count ? topDayByCount.dayLabel : '—',
+      sub: topDayByRev && topDayByRev.rev ? (currentLang === 'ar' ? `أعلى دخل: ${topDayByRev.dayLabel} (${fmtCur(topDayByRev.rev)})` : `Top Rev: ${topDayByRev.dayLabel} (${fmtCur(topDayByRev.rev)})`) : '—',
+      color: 'text-amber-600 bg-amber-50'
+    },
+    {
+      label: currentLang === 'ar' ? 'التدريب الخاص (PT)' : 'Personal Training (PT)',
+      val: `${fmtNum(s.ptCount)} (${fmtPct(s.totalCount ? s.ptCount/s.totalCount*100 : 0)})`,
+      sub: `${fmtCur(s.ptRev)} • ${fmtPct(s.totalRev ? s.ptRev/s.totalRev*100 : 0)} ${currentLang==='ar'?'من الدخل':'of rev'}`,
+      color: 'text-rose-600 bg-rose-50'
+    }
+  ];
+
+  document.getElementById('overviewKpis').innerHTML = kpis.map(k => `
+    <div class="kpi-card flex items-start justify-between gap-3">
+      <div>
+        <div class="text-xs font-bold text-slate-500 mb-1">${k.label}</div>
+        <div class="text-xl sm:text-2xl font-extrabold text-slate-900">${k.val}</div>
+        <div class="text-[11px] font-semibold text-slate-500 mt-1.5">${k.sub}</div>
+      </div>
+      <div class="w-10 h-10 rounded-xl ${k.color} flex items-center justify-center shrink-0 font-extrabold text-sm">●</div>
+    </div>
+  `).join('');
+
+  // Overview Charts
+  makeChart('chartOverviewRev', {
+    type: 'bar',
+    data: {
+      labels: s.bySport.map(x => x.sport),
+      datasets: [{
+        label: t('mode_rev'),
+        data: s.bySport.map(x => x.rev),
+        backgroundColor: s.bySport.map(x => SPORT_COLORS[x.sport]),
+        borderRadius: 10
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+    }
+  });
+
+  makeChart('chartOverviewShare', {
+    type: 'doughnut',
+    data: {
+      labels: s.bySport.map(x => `${x.sport} (${x.count})`),
+      datasets: [{
+        data: s.bySport.map(x => x.count),
+        backgroundColor: s.bySport.map(x => SPORT_COLORS[x.sport]),
+        borderWidth: 2, borderColor: '#fff'
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '62%',
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
+    }
+  });
+
+  // Quick Highlights Strip
+  const convCount = s.journeys.filter(j => j.category === 'Converted').length;
+  const repeatCount = s.journeys.filter(j => j.category === 'RepeatSession').length;
+  const multiCount = s.journeys.filter(j => j.sports.length > 1).length;
+
+  const qCards = [
+    {
+      title: currentLang === 'ar' ? 'فرصة تحويل الحصص الفورية' : 'Immediate Drop-in Conversion Pool',
+      val: `${repeatCount} ${currentLang==='ar'?'متدرباً':'members'}`,
+      desc: currentLang === 'ar'
+        ? `حضروا أكثر من حصة دون اشتراك شهري بعد، بينما نجح ${convCount} متدربين بالفعل في التحول لباقة شهرية.`
+        : `Attended 2+ drop-in sessions without a monthly plan yet, while ${convCount} already converted.`,
+      btn: currentLang === 'ar' ? 'عرض أسماءهم ←' : 'View Names →',
+      action: "switchTab('sessions')"
+    },
+    {
+      title: currentLang === 'ar' ? 'قطاع الأطفال (Kids)' : 'Kids Segment (K)',
+      val: `${s.kidsCount} (${fmtCur(s.kidsRev)})`,
+      desc: currentLang === 'ar'
+        ? `يمثل ${fmtPct(s.totalCount ? s.kidsCount/s.totalCount*100 : 0)} من الاشتراكات؛ يتركز في MT مع بداية واعدة في BJJ (اشتراك واحد).`
+        : `Represents ${fmtPct(s.totalCount ? s.kidsCount/s.totalCount*100 : 0)} of volume; concentrated in MT with early traction in BJJ.`,
+      btn: currentLang === 'ar' ? 'تفاصيل الأطفال ←' : 'Kids Details →',
+      action: "switchTab('ptkids')"
+    },
+    {
+      title: currentLang === 'ar' ? 'متعددو الرياضات (Cross-Training)' : 'Multi-Sport Members',
+      val: `${multiCount} ${currentLang==='ar'?'متدربين':'members'}`,
+      desc: currentLang === 'ar'
+        ? 'يتدربون في أكثر من لعبة خلال نفس الشهر ويحققون أعلى متوسط إنفاق — مؤهلون لباقة شاملة.'
+        : 'Training across 2+ sports in the same month with top LTV — prime candidates for a combo bundle.',
+      btn: currentLang === 'ar' ? 'تحليل العملاء ←' : 'Explore VIPs →',
+      action: "switchTab('sessions')"
+    }
+  ];
+
+  document.getElementById('overviewQuickCards').innerHTML = qCards.map(c => `
+    <div class="panel p-4 flex flex-col justify-between gap-3">
+      <div>
+        <div class="text-xs font-bold text-slate-500">${c.title}</div>
+        <div class="text-xl font-extrabold text-slate-900 mt-1">${c.val}</div>
+        <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">${c.desc}</p>
+      </div>
+      <button onclick="${c.action}" class="self-start text-xs font-extrabold text-blue-600 hover:text-blue-800">${c.btn}</button>
+    </div>
+  `).join('');
+}
+
+// ----- TAB 2: SPORTS PERFORMANCE & LEDGER -----
+function renderSports(s) {
+  makeChart('chartSportsStacked', {
+    type: 'bar',
+    data: {
+      labels: s.bySport.map(x => x.sport),
+      datasets: [
+        { label: currentLang === 'ar' ? 'باقة شهرية' : 'Monthly Package', data: s.bySport.map(x => x.monCount), backgroundColor: '#1d4ed8', borderRadius: 6 },
+        { label: currentLang === 'ar' ? 'حصة فردية (Drop-in)' : 'Drop-in Session', data: s.bySport.map(x => x.sessCount), backgroundColor: '#38bdf8', borderRadius: 6 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } }
+    }
+  });
+
+  makeChart('chartSportsAvg', {
+    type: 'bar',
+    data: {
+      labels: s.bySport.map(x => x.sport),
+      datasets: [{
+        label: currentLang === 'ar' ? 'متوسط الاشتراك' : 'Avg Ticket',
+        data: s.bySport.map(x => Number(x.avg.toFixed(1))),
+        backgroundColor: s.bySport.map(x => SPORT_COLORS[x.sport]),
+        borderRadius: 8
+      }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { beginAtZero: true } }
+    }
+  });
+
+  const cols = currentLang === 'ar'
+    ? ['#', 'الرياضة', 'السجلات', 'متدربون فريدون', 'نسبة العدد', 'إجمالي الإيرادات', 'نسبة الدخل', 'متوسط الاشتراك', 'PT', 'أطفال (K)', 'حصص / شهري']
+    : ['#', 'Sport', 'Records', 'Unique', 'Vol %', 'Revenue', 'Rev %', 'Avg Ticket', 'PT', 'Kids (K)', 'Sess / Mon'];
+  document.getElementById('sportsTableHead').innerHTML = `<tr>${cols.map(c => `<th class="text-start">${c}</th>`).join('')}</tr>`;
+  document.getElementById('sportsTableBody').innerHTML = s.bySport.map((sp, i) => `
+    <tr>
+      <td class="font-bold text-slate-400">${i + 1}</td>
+      <td class="font-extrabold text-slate-900"><span class="inline-block w-2.5 h-2.5 rounded-full me-2" style="background:${SPORT_COLORS[sp.sport]}"></span>${sp.sport}</td>
+      <td class="font-bold">${sp.count}</td>
+      <td>${sp.uniqueMembers}</td>
+      <td>${fmtPct(sp.countPct)}</td>
+      <td class="font-extrabold text-slate-900">${fmtCur(sp.rev)}</td>
+      <td><span class="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700">${fmtPct(sp.revPct)}</span></td>
+      <td>${fmtCur(sp.avg)}</td>
+      <td>${sp.ptCount} <span class="text-xs text-slate-400">(${fmtPct(sp.ptPct)})</span></td>
+      <td>${sp.kidsCount}</td>
+      <td class="text-xs font-semibold"><span class="text-sky-700">${sp.sessCount}</span> / <span class="text-blue-800">${sp.monCount}</span></td>
+    </tr>
+  `).join('');
+
+  // Individual Sport Management Assessment Cards
+  const notesAr = {
+    'MMA': 'المتصدر الأول للإيرادات بفضل ارتفاع متوسط الاشتراك وقوة طلب البرايفت (PT). الفرصة: تحويل متكرري الحصص إلى باقات شهرية.',
+    'MT': 'الأقوى تنوعاً: يجمع بين أعلى طلب على PT و95% من قطاع الأطفال. الفرصة: توسيع مجموعات الأطفال وتطوير مسار تحويل الحصص.',
+    'BJJ': 'الأعلى إقبالاً في عدد السجلات والمتدربين الفريدين (100% جروبات). الفرصة الذهبية: إطلاق باقات PT وتوسيع برنامج BJJ Kids.',
+    'Boxing': 'أعلى معدل تحويل من حصة إلى شهري (25%) لكنه بحاجة لتكثيف التسويق وزيادة حصة PT (حالياً 2 فقط).',
+    'Rugby': 'يعتمد 100% على الحصص الفردية (120 ج.م) ويتركز بالكامل يوم الثلاثاء. يحتاج لتحويله لاشتراك شهري أو باقة 8 حصص.',
+    'Aikido': 'الأقل إيراداً ويعتمد كلياً على نظام الحصة (120 ج.م) يومي الجمعة والسبت مع تكرار لعدد من المتدربين — مناسب لباقة شهرية ميسرة.'
+  };
+  const notesEn = {
+    'MMA': '#1 revenue driver powered by high average ticket and strong PT uptake. Opportunity: convert repeat drop-ins to monthly plans.',
+    'MT': 'Most balanced portfolio: #1 in PT demand and 95% of Kids enrollments. Opportunity: scale Kids cohorts & PT packages.',
+    'BJJ': '#1 in total volume and unique members (100% Group). Major upside: launch BJJ PT packages and expand BJJ Kids.',
+    'Boxing': 'Highest drop-in conversion rate (25%), solid monthly base, but needs marketing push and PT growth (only 2 PT records).',
+    'Rugby': '100% drop-in model (120 EGP) concentrated exclusively on Tuesdays. Needs monthly or multi-session bundle structure.',
+    'Aikido': 'Lowest revenue, 100% drop-in (120 EGP) on Fri/Sat with loyal repeat attendees — ready for an entry-level monthly pass.'
+  };
+
+  document.getElementById('sportEvalCards').innerHTML = s.bySport.map(sp => `
+    <div class="panel p-4 border-t-4" style="border-top-color:${SPORT_COLORS[sp.sport]}">
+      <div class="flex items-center justify-between mb-2">
+        <h4 class="font-extrabold text-slate-900">${sp.sport}</h4>
+        <span class="text-xs font-extrabold text-slate-700">${fmtCur(sp.rev)}</span>
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-xl p-2 mb-3 text-xs">
+        <div><div class="text-slate-400 text-[10px]">${currentLang==='ar'?'السجلات':'Recs'}</div><div class="font-extrabold">${sp.count}</div></div>
+        <div><div class="text-slate-400 text-[10px]">${currentLang==='ar'?'المتوسط':'Avg'}</div><div class="font-extrabold">${fmtNum(sp.avg)}</div></div>
+        <div><div class="text-slate-400 text-[10px]">${currentLang==='ar'?'المساهمة':'Share'}</div><div class="font-extrabold">${fmtPct(sp.revPct)}</div></div>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">${currentLang === 'ar' ? notesAr[sp.sport] : notesEn[sp.sport]}</p>
+    </div>
+  `).join('');
+
+  renderLedgerTable();
+}
+
+function renderLedgerTable() {
+  const q = (document.getElementById('ledgerSearch').value || '').trim().toLowerCase();
+  const rows = filteredData.filter(r =>
+    !q || r.member.toLowerCase().includes(q) || r.sport.toLowerCase().includes(q) ||
+    r.code.toLowerCase().includes(q) || r.notes.toLowerCase().includes(q)
+  );
+  document.getElementById('ledgerCountText').textContent = currentLang === 'ar'
+    ? `يعرض ${rows.length} سجلاً من أصل ${filteredData.length} (أرقام الإيصالات مستبعدة)`
+    : `Showing ${rows.length} of ${filteredData.length} records (receipt numbers excluded)`;
+
+  const cols = currentLang === 'ar'
+    ? ['التاريخ', 'اليوم', 'المتدرب', 'الرياضة', 'التصنيف', 'النوع', 'الفئة', 'النظام', 'المبلغ', 'ملاحظات']
+    : ['Date', 'Day', 'Member', 'Sport', 'Code', 'Type', 'Age', 'Tier', 'Amount', 'Notes'];
+  document.getElementById('ledgerHead').innerHTML = `<tr>${cols.map(c => `<th class="text-start">${c}</th>`).join('')}</tr>`;
+  document.getElementById('ledgerBody').innerHTML = rows.map(r => {
+    const tierBadge = r.txType === 'Monthly'
+      ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700">${currentLang==='ar'?'شهري':'Monthly'}</span>`
+      : r.txType === 'Session'
+      ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700">${currentLang==='ar'?'حصة':'Drop-in'}</span>`
+      : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">${currentLang==='ar'?'استكمال':'Comp.'}</span>`;
+    return `
+      <tr>
+        <td class="whitespace-nowrap text-xs text-slate-500">${r.date}</td>
+        <td class="whitespace-nowrap text-xs">${dayLabel(r.dayAr)}</td>
+        <td class="font-bold text-slate-900 whitespace-nowrap">${r.member}</td>
+        <td><span class="font-extrabold" style="color:${SPORT_COLORS[r.sport]}">${r.sport}</span></td>
+        <td class="text-xs font-mono text-slate-500">${r.code}</td>
+        <td><span class="px-2 py-0.5 rounded text-[11px] font-bold ${r.type==='PT'?'bg-purple-100 text-purple-700':'bg-slate-100 text-slate-700'}">${r.type}</span></td>
+        <td class="text-xs">${r.age === 'Kids' ? (currentLang==='ar'?'أطفال (K)':'Kids (K)') : (currentLang==='ar'?'بالغين':'Adults')}</td>
+        <td>${tierBadge}</td>
+        <td class="font-extrabold whitespace-nowrap">${fmtCur(r.amount)}</td>
+        <td class="text-xs text-rose-600 font-semibold">${r.notes || '—'}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// ----- TAB 3: DAYS & TRENDS -----
+function setTrendMode(m) {
+  trendMode = m;
+  document.getElementById('btnTrendRev').className = m === 'revenue' ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-xs' : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600';
+  document.getElementById('btnTrendCnt').className = m === 'count' ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-xs' : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600';
+  renderTrends(computeAnalytics(filteredData));
+}
+
+function renderTrends(s) {
+  makeChart('chartDailyTrend', {
+    type: 'line',
+    data: {
+      labels: s.byDate.map(d => fmtDateShort(d.date)),
+      datasets: [{
+        label: trendMode === 'revenue' ? t('mode_rev') : t('mode_cnt'),
+        data: s.byDate.map(d => trendMode === 'revenue' ? d.rev : d.count),
+        borderColor: trendMode === 'revenue' ? '#1d4ed8' : '#0d9488',
+        backgroundColor: trendMode === 'revenue' ? 'rgba(29,78,216,0.12)' : 'rgba(13,148,136,0.12)',
+        fill: true, tension: 0.32, pointRadius: 4, pointHoverRadius: 6
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true } }
+    }
+  });
+
+  makeChart('chartWeekday', {
+    type: 'bar',
+    data: {
+      labels: s.byDay.map(d => d.dayLabel),
+      datasets: [
+        { label: currentLang==='ar'?'عدد الاشتراكات':'Subscriptions', data: s.byDay.map(d => d.count), backgroundColor: '#2563eb', borderRadius: 8 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true } }
+    }
+  });
+
+  const wCols = currentLang === 'ar'
+    ? ['اليوم', 'عدد التواريخ', 'الاشتراكات', 'النسبة', 'الإيرادات', 'متوسط اليوم']
+    : ['Weekday', 'Dates', 'Count', 'Share', 'Revenue', 'Avg / Day'];
+  document.getElementById('weekdayTableHead').innerHTML = `<tr>${wCols.map(c => `<th class="text-start">${c}</th>`).join('')}</tr>`;
+  document.getElementById('weekdayTableBody').innerHTML = s.byDay.map(d => `
+    <tr>
+      <td class="font-bold text-slate-900">${d.dayLabel}</td>
+      <td>${d.dates}</td>
+      <td class="font-extrabold text-blue-700">${d.count}</td>
+      <td>${fmtPct(d.countPct)}</td>
+      <td class="font-bold">${fmtCur(d.rev)}</td>
+      <td class="text-xs text-slate-600">${fmtCur(d.avgRevPerOcc)}</td>
+    </tr>
+  `).join('');
+
+  // Heatmap Matrix: Sport x Day
+  const sports = ['BJJ', 'MMA', 'MT', 'Boxing', 'Rugby', 'Aikido'];
+  document.getElementById('matrixHead').innerHTML = `<tr><th class="text-start">${currentLang==='ar'?'اليوم / الرياضة':'Day / Sport'}</th>${sports.map(sp => `<th class="text-center">${sp}</th>`).join('')}<th class="text-center">${currentLang==='ar'?'الإجمالي':'Total'}</th></tr>`;
+  document.getElementById('matrixBody').innerHTML = DAY_ORDER_AR.map(dAr => {
+    const sub = filteredData.filter(r => r.dayAr === dAr);
+    const cells = sports.map(sp => {
+      const cnt = sub.filter(r => r.sport === sp).length;
+      const bg = cnt === 0 ? 'text-slate-300' : cnt >= 10 ? 'bg-blue-600 text-white font-extrabold rounded-lg' : cnt >= 5 ? 'bg-blue-100 text-blue-900 font-bold rounded-lg' : 'bg-slate-100 text-slate-700 font-semibold rounded-lg';
+      return `<td class="text-center"><span class="inline-block min-w-[32px] py-1 px-2 text-xs ${bg}">${cnt || '—'}</span></td>`;
+    }).join('');
+    return `<tr><td class="font-bold text-slate-900">${dayLabel(dAr)}</td>${cells}<td class="text-center font-extrabold text-slate-900">${sub.length}</td></tr>`;
+  }).join('');
+}
+
+// ----- TAB 4: PT vs GROUP & KIDS -----
+function renderPtKids(s) {
+  const ptPct = s.totalCount ? s.ptCount / s.totalCount * 100 : 0;
+  const ptRevPct = s.totalRev ? s.ptRev / s.totalRev * 100 : 0;
+  const ptAvg = s.ptCount ? s.ptRev / s.ptCount : 0;
+  const grpAvg = s.grpCount ? s.grpRev / s.grpCount : 0;
+
+  const cards = [
+    { l: currentLang==='ar'?'إجمالي التدريب الخاص (PT)':'Total PT Records', v: `${s.ptCount} (${fmtPct(ptPct)})`, s: `${fmtCur(s.ptRev)} (${fmtPct(ptRevPct)})` },
+    { l: currentLang==='ar'?'متوسط قيمة PT مقابل Group':'Avg PT vs Group Ticket', v: fmtCur(ptAvg), s: `${currentLang==='ar'?'مقابل الجروب':'vs Group'}: ${fmtCur(grpAvg)}` },
+    { l: currentLang==='ar'?'إجمالي اشتراكات الجروبات':'Total Group Records', v: `${s.grpCount} (${fmtPct(100 - ptPct)})`, s: `${fmtCur(s.grpRev)} (${fmtPct(100 - ptRevPct)})` },
+    { l: currentLang==='ar'?'إجمالي قطاع الأطفال (K)':'Total Kids Segment (K)', v: `${s.kidsCount} (${fmtPct(s.totalCount ? s.kidsCount/s.totalCount*100 : 0)})`, s: `${fmtCur(s.kidsRev)} • ${s.kidsPtRecs.length} Kids+PT` }
+  ];
+  document.getElementById('ptKidsKpis').innerHTML = cards.map(c => `
+    <div class="kpi-card">
+      <div class="text-xs font-bold text-slate-500">${c.l}</div>
+      <div class="text-xl font-extrabold text-slate-900 mt-1">${c.v}</div>
+      <div class="text-xs font-semibold text-slate-500 mt-1">${c.s}</div>
+    </div>
+  `).join('');
+
+  makeChart('chartPtDonut', {
+    type: 'bar',
+    data: {
+      labels: [currentLang==='ar'?'حصة الأعداد (%)':'Volume Share (%)', currentLang==='ar'?'حصة الإيرادات (%)':'Revenue Share (%)'],
+      datasets: [
+        { label: 'PT', data: [Number(ptPct.toFixed(1)), Number(ptRevPct.toFixed(1))], backgroundColor: '#7c3aed', borderRadius: 6 },
+        { label: 'Group', data: [Number((100 - ptPct).toFixed(1)), Number((100 - ptRevPct).toFixed(1))], backgroundColor: '#0ea5e9', borderRadius: 6 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { max: 100, beginAtZero: true } } }
+  });
+
+  makeChart('chartPtBySport', {
+    type: 'bar',
+    data: {
+      labels: s.bySport.map(x => x.sport),
+      datasets: [
+        { label: 'PT', data: s.bySport.map(x => x.ptCount), backgroundColor: '#7c3aed', borderRadius: 6 },
+        { label: 'Group', data: s.bySport.map(x => x.grpCount), backgroundColor: '#0ea5e9', borderRadius: 6 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+
+  const pCols = currentLang === 'ar'
+    ? ['الرياضة', 'الإجمالي', 'عدد PT', 'عدد Group', 'نسبة PT', 'نسبة Group', 'إيراد PT', 'متوسط PT', 'الأكثر انتشاراً']
+    : ['Sport', 'Total', 'PT Count', 'Group Count', 'PT %', 'Group %', 'PT Revenue', 'Avg PT', 'Dominant'];
+  document.getElementById('ptTableHead').innerHTML = `<tr>${pCols.map(c => `<th class="text-start">${c}</th>`).join('')}</tr>`;
+  document.getElementById('ptTableBody').innerHTML = s.bySport.map(sp => {
+    const dom = sp.ptCount > sp.grpCount ? 'PT' : (sp.grpCount > sp.ptCount ? 'Group' : '—');
+    return `
+      <tr>
+        <td class="font-extrabold text-slate-900">${sp.sport}</td>
+        <td class="font-bold">${sp.count}</td>
+        <td class="font-bold text-purple-700">${sp.ptCount}</td>
+        <td class="font-bold text-sky-700">${sp.grpCount}</td>
+        <td>${fmtPct(sp.ptPct)}</td>
+        <td>${fmtPct(sp.grpPct)}</td>
+        <td class="font-bold">${fmtCur(sp.ptRev)}</td>
+        <td>${sp.ptCount ? fmtCur(sp.ptAvg) : '—'}</td>
+        <td><span class="px-2 py-0.5 rounded-full text-xs font-bold ${dom==='PT'?'bg-purple-100 text-purple-700':'bg-sky-50 text-sky-700'}">${dom}</span></td>
+      </tr>
+    `;
+  }).join('');
+
+  const kCols = currentLang === 'ar'
+    ? ['الرياضة', 'الإجمالي', 'أطفال (K)', 'بالغين', 'نسبة الأطفال', 'أطفال + PT', 'إيراد الأطفال']
+    : ['Sport', 'Total', 'Kids (K)', 'Adults', 'Kids %', 'Kids + PT', 'Kids Revenue'];
+  document.getElementById('kidsTableHead').innerHTML = `<tr>${kCols.map(c => `<th class="text-start">${c}</th>`).join('')}</tr>`;
+  document.getElementById('kidsTableBody').innerHTML = s.bySport.map(sp => `
+    <tr>
+      <td class="font-extrabold text-slate-900">${sp.sport}</td>
+      <td>${sp.count}</td>
+      <td class="font-extrabold text-indigo-700">${sp.kidsCount}</td>
+      <td>${sp.adultsCount}</td>
+      <td>${fmtPct(sp.kidsPct)}</td>
+      <td>${sp.kidsPtCount}</td>
+      <td class="font-bold">${fmtCur(sp.kidsRev)}</td>
+    </tr>
+  `).join('');
+
+  const kPtRev = s.kidsPtRecs.reduce((sum, r) => sum + r.amount, 0);
+  document.getElementById('kidsPtDesc').textContent = currentLang === 'ar'
+    ? `يوجد ${s.kidsPtRecs.length} سجلات تجمع بين الأطفال والتدريب الخاص (M.T.K.PT) بإجمالي ${fmtCur(kPtRev)}. تم احتساب كل سجل مرة واحدة فقط في الإجمالي العام، ويظهر في تحليلات الأطفال والبرايفت معاً دون مضاعفة.`
+    : `There are ${s.kidsPtRecs.length} combined Kids + PT records (M.T.K.PT) totaling ${fmtCur(kPtRev)}. Each is counted strictly once in global totals while properly reflected in both Kids and PT breakdowns.`;
+
+  document.getElementById('kidsPtList').innerHTML = s.kidsPtRecs.length ? s.kidsPtRecs.map(r => `
+    <div class="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-indigo-100 text-xs">
+      <div><span class="font-bold text-slate-900">${r.member}</span> <span class="text-slate-400">• ${r.date}</span></div>
+      <div class="font-extrabold text-indigo-700">${fmtCur(r.amount)}</div>
+    </div>
+  `).join('') : `<div class="text-xs text-slate-400">${currentLang==='ar'?'لا توجد سجلات M.T.K.PT ضمن الفلتر الحالي':'No M.T.K.PT records in current filter'}</div>`;
+}
+
+// ----- TAB 5: SESSIONS & CONVERSIONS (DEEP ANALYTICS) -----
+function renderSessions(s) {
+  const convMembers = s.journeys.filter(j => j.category === 'Converted');
+  const repMembers = s.journeys.filter(j => j.category === 'RepeatSession');
+  const oneMembers = s.journeys.filter(j => j.category === 'OneTimeSession');
+  const startedSessTotal = convMembers.length + repMembers.length + oneMembers.length;
+  const overallConvRate = startedSessTotal ? (convMembers.length / startedSessTotal * 100) : 0;
+
+  const sCards = [
+    {
+      l: currentLang==='ar'?'إجمالي الحصص الفردية (Drop-in)':'Total Drop-in Sessions',
+      v: `${s.sessCount} (${fmtPct(s.totalCount ? s.sessCount/s.totalCount*100 : 0)})`,
+      s: `${fmtCur(s.sessRev)} (${fmtPct(s.totalRev ? s.sessRev/s.totalRev*100 : 0)} ${currentLang==='ar'?'من الدخل':'of rev'})`
+    },
+    {
+      l: currentLang==='ar'?'تحوّلوا من حصة إلى شهري ✅':'Converted (Drop-in → Monthly)',
+      v: `${convMembers.length} ${currentLang==='ar'?'متدربين':'members'}`,
+      s: `${currentLang==='ar'?'معدل التحويل':'Conversion Rate'}: ${fmtPct(overallConvRate)} • ${fmtCur(convMembers.reduce((a,b)=>a+b.totalSpend,0))}`
+    },
+    {
+      l: currentLang==='ar'?'حصص متكررة — فرصة تحويل 🔥':'Repeat Drop-in (Hot Leads)',
+      v: `${repMembers.length} ${currentLang==='ar'?'متدرباً':'members'}`,
+      s: `${currentLang==='ar'?'أنفقوا':'Spent'}: ${fmtCur(repMembers.reduce((a,b)=>a+b.totalSpend,0))} ${currentLang==='ar'?'دون باقة شهرية بعد':'without monthly plan'}`
+    },
+    {
+      l: currentLang==='ar'?'حضر حصة واحدة ولم يعد ⚠️':'One-Time Drop-in Only',
+      v: `${oneMembers.length} ${currentLang==='ar'?'متدرباً':'members'}`,
+      s: `${fmtCur(oneMembers.reduce((a,b)=>a+b.totalSpend,0))} • ${currentLang==='ar'?'يحتاجون متابعة هاتفية':'Needs follow-up call'}`
+    }
+  ];
+  document.getElementById('sessionsKpis').innerHTML = sCards.map(c => `
+    <div class="kpi-card">
+      <div class="text-xs font-bold text-slate-500">${c.l}</div>
+      <div class="text-xl font-extrabold text-slate-900 mt-1">${c.v}</div>
+      <div class="text-[11px] font-semibold text-slate-500 mt-1">${c.s}</div>
+    </div>
+  `).join('');
+
+  // Chart: Sessions Count by Sport
+  makeChart('chartSessionsSport', {
+    type: 'bar',
+    data: {
+      labels: s.sportFunnel.map(f => f.sport),
+      datasets: [{
+        label: currentLang==='ar'?'عدد الحصص الفردية':'Drop-in Sessions',
+        data: s.sportFunnel.map(f => f.sessCount),
+        backgroundColor: s.sportFunnel.map(f => SPORT_COLORS[f.sport]),
+        borderRadius: 8
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+  });
+
+  // Chart: Journey Distribution
+  const jCounts = {
+    DirectMonthly: s.journeys.filter(j => j.category === 'DirectMonthly').length,
+    OneTimeSession: oneMembers.length,
+    RepeatSession: repMembers.length,
+    Converted: convMembers.length,
+    MonthlyPlusSession: s.journeys.filter(j => j.category === 'MonthlyPlusSession').length
+  };
+  makeChart('chartJourneyPie', {
+    type: 'doughnut',
+    data: {
+      labels: currentLang === 'ar'
+        ? [`شهري مباشر (${jCounts.DirectMonthly})`, `حصة واحدة ولم يعد (${jCounts.OneTimeSession})`, `حصص متكررة (${jCounts.RepeatSession})`, `تحوّل لشهري (${jCounts.Converted})`, `شهري + حصص إضافية (${jCounts.MonthlyPlusSession})`]
+        : [`Direct Monthly (${jCounts.DirectMonthly})`, `One-Time Drop-in (${jCounts.OneTimeSession})`, `Repeat Drop-in (${jCounts.RepeatSession})`, `Converted (${jCounts.Converted})`, `Monthly + Extra (${jCounts.MonthlyPlusSession})`],
+      datasets: [{
+        data: [jCounts.DirectMonthly, jCounts.OneTimeSession, jCounts.RepeatSession, jCounts.Converted, jCounts.MonthlyPlusSession],
+        backgroundColor: ['#1d4ed8', '#94a3b8', '#f59e0b', '#10b981', '#8b5cf6'],
+        borderWidth: 2, borderColor: '#fff'
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '58%', plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12 } } } }
+  });
+
+  // Per-Sport Conversion Funnel Table
+  const fCols = currentLang === 'ar'
+    ? ['الرياضة', 'إجمالي الحصص', 'إيراد الحصص', 'بدأوا بحصة', 'تحوّل لشهري ✅', 'معدل التحويل', 'حصص متكررة 🔥', 'حصة واحدة ولم يعد', 'شهري مباشر']
+    : ['Sport', 'Drop-in Txs', 'Drop-in Rev', 'Started Drop-in', 'Converted ✅', 'Conv. Rate', 'Repeat Drop-in 🔥', 'One-Time Only', 'Direct Monthly'];
+  document.getElementById('funnelHead').innerHTML = `<tr>${fCols.map(c => `<th class="text-start">${c}</th>`).join('')}</tr>`;
+  document.getElementById('funnelBody').innerHTML = s.sportFunnel.map(f => `
+    <tr>
+      <td class="font-extrabold text-slate-900"><span class="inline-block w-2.5 h-2.5 rounded-full me-2" style="background:${SPORT_COLORS[f.sport]}"></span>${f.sport}</td>
+      <td class="font-bold">${f.sessCount}</td>
+      <td>${fmtCur(f.sessRev)}</td>
+      <td class="font-bold">${f.startedSess}</td>
+      <td class="font-extrabold text-emerald-600">${f.converted}</td>
+      <td><span class="px-2 py-0.5 rounded-full text-xs font-bold ${f.convRate>=15?'bg-emerald-100 text-emerald-800':f.convRate>0?'bg-blue-50 text-blue-700':'bg-slate-100 text-slate-500'}">${fmtPct(f.convRate)}</span></td>
+      <td class="font-extrabold text-amber-600">${f.repeatSess}</td>
+      <td class="text-slate-600">${f.oneTimeSess}</td>
+      <td class="font-bold text-blue-700">${f.directMon}</td>
+    </tr>
+  `).join('');
+
+  // Member Journey Pills
+  const cats = [
+    { id: 'Converted', ar: 'تحوّل لشهري ✅', en: 'Converted ✅', cnt: jCounts.Converted },
+    { id: 'RepeatSession', ar: 'حصص متكررة 🔥', en: 'Repeat Drop-in 🔥', cnt: jCounts.RepeatSession },
+    { id: 'OneTimeSession', ar: 'حضر مرة ولم يعد ⚠️', en: 'One-Time Only ⚠️', cnt: jCounts.OneTimeSession },
+    { id: 'MonthlyPlusSession', ar: 'شهري + حصص إضافية ⭐', en: 'Monthly + Extra ⭐', cnt: jCounts.MonthlyPlusSession },
+    { id: 'DirectMonthly', ar: 'شهري مباشر 💎', en: 'Direct Monthly 💎', cnt: jCounts.DirectMonthly }
+  ];
+  document.getElementById('journeyPills').innerHTML = cats.map(c => `
+    <button class="pill-btn ${currentJourneyCat===c.id?'active':''}" onclick="selectJourneyCat('${c.id}')">
+      <span>${currentLang==='ar'?c.ar:c.en}</span>
+      <span class="px-1.5 py-0.5 rounded-full text-[10px] ${currentJourneyCat===c.id?'bg-white/20 text-white':'bg-slate-100 text-slate-700'}">${c.cnt}</span>
+    </button>
+  `).join('');
+
+  renderJourneyTable();
+
+  // Top 10 VIP
+  const top10 = [...s.journeys].sort((a, b) => b.totalSpend - a.totalSpend).slice(0, 10);
+  const vCols = currentLang === 'ar' ? ['#', 'المتدرب', 'الرياضات', 'الزيارات', 'إجمالي الإنفاق'] : ['#', 'Member', 'Sports', 'Visits', 'Total Spend'];
+  document.getElementById('vipHead').innerHTML = `<tr>${vCols.map(c => `<th class="text-start">${c}</th>`).join('')}</tr>`;
+  document.getElementById('vipBody').innerHTML = top10.map((m, i) => `
+    <tr>
+      <td class="font-bold text-slate-400">${i + 1}</td>
+      <td class="font-bold text-slate-900">${m.member}</td>
+      <td class="text-xs font-bold text-blue-700">${m.sports.join(' + ')}</td>
+      <td>${m.records.length}</td>
+      <td class="font-extrabold text-emerald-700">${fmtCur(m.totalSpend)}</td>
+    </tr>
+  `).join('');
+
+  // Cross-Training Members
+  const cross = s.journeys.filter(j => j.sports.length > 1).sort((a, b) => b.totalSpend - a.totalSpend);
+  const cCols = currentLang === 'ar' ? ['المتدرب', 'الرياضات المشتركة', 'عدد العمليات', 'إجمالي الإنفاق'] : ['Member', 'Combined Sports', 'Transactions', 'Total Spend'];
+  document.getElementById('crossHead').innerHTML = `<tr>${cCols.map(c => `<th class="text-start">${c}</th>`).join('')}</tr>`;
+  document.getElementById('crossBody').innerHTML = cross.length ? cross.map(m => `
+    <tr>
+      <td class="font-bold text-slate-900">${m.member}</td>
+      <td>${m.sports.map(sp => `<span class="inline-block px-2 py-0.5 me-1 rounded-full text-[11px] font-bold text-white" style="background:${SPORT_COLORS[sp]}">${sp}</span>`).join('')}</td>
+      <td>${m.records.length}</td>
+      <td class="font-extrabold text-slate-900">${fmtCur(m.totalSpend)}</td>
+    </tr>
+  `).join('') : `<tr><td colspan="4" class="text-center text-xs text-slate-400 py-4">${currentLang==='ar'?'لا يوجد مشتركون متعددو الرياضات في الفلتر الحالي':'No multi-sport members in current filter'}</td></tr>`;
+
+  // Price Tiers Chart
+  const tiers = [
+    { lAr: 'أقل من 300 (Rugby/Aikido)', lEn: '< 300 (Rugby/Aikido)', fn: a => a < 300 },
+    { lAr: '300 – 600 (حصص فردية)', lEn: '300 – 600 (Drop-ins)', fn: a => a >= 300 && a <= 600 },
+    { lAr: '601 – 1,999 (أطفال/جزئي)', lEn: '601 – 1,999 (Kids/Partial)', fn: a => a > 600 && a < 2000 },
+    { lAr: '2,000 – 2,500 (باقات قياسية)', lEn: '2,000 – 2,500 (Std Plans)', fn: a => a >= 2000 && a <= 2500 },
+    { lAr: '2,501 – 3,000 (MMA/MT/PT)', lEn: '2,501 – 3,000 (MMA/MT/PT)', fn: a => a > 2500 && a <= 3000 },
+    { lAr: 'أكثر من 3,000 (VIP / PT)', lEn: '> 3,000 (VIP / PT)', fn: a => a > 3000 }
+  ];
+  makeChart('chartPriceTiers', {
+    type: 'bar',
+    data: {
+      labels: tiers.map(x => currentLang === 'ar' ? x.lAr : x.lEn),
+      datasets: [{
+        data: tiers.map(x => filteredData.filter(r => x.fn(r.amount)).length),
+        backgroundColor: ['#64748b', '#38bdf8', '#818cf8', '#2563eb', '#0d9488', '#d97706'],
+        borderRadius: 6
+      }]
+    },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } }
+  });
+
+  // Discounts & Open Balances
+  const flagged = filteredData.filter(r => r.notes && r.notes.length > 0);
+  const discCnt = flagged.filter(r => r.notes.includes('خصم')).length;
+  const openCnt = flagged.filter(r => r.notes.includes('لحين الاستكمال')).length;
+  const compCnt = flagged.filter(r => r.notes === 'استكمال').length;
+  document.getElementById('discSummaryBadges').innerHTML = `
+    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700">${currentLang==='ar'?'خصومات':'Discounts'}: ${discCnt}</span>
+    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700">${currentLang==='ar'?'لحين الاستكمال':'Pending'}: ${openCnt}</span>
+    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">${currentLang==='ar'?'استكمال':'Completed'}: ${compCnt}</span>
+  `;
+  const dCols = currentLang === 'ar' ? ['التاريخ', 'المتدرب', 'الرياضة', 'المبلغ', 'الملاحظة'] : ['Date', 'Member', 'Sport', 'Amount', 'Note'];
+  document.getElementById('discHead').innerHTML = `<tr>${dCols.map(c => `<th class="text-start">${c}</th>`).join('')}</tr>`;
+  document.getElementById('discBody').innerHTML = flagged.map(r => `
+    <tr>
+      <td class="text-xs text-slate-500 whitespace-nowrap">${r.date}</td>
+      <td class="font-bold text-slate-900 whitespace-nowrap">${r.member}</td>
+      <td class="font-bold" style="color:${SPORT_COLORS[r.sport]}">${r.sport}</td>
+      <td class="font-extrabold whitespace-nowrap">${fmtCur(r.amount)}</td>
+      <td><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${r.notes.includes('لحين')?'bg-rose-100 text-rose-700':r.notes==='استكمال'?'bg-emerald-100 text-emerald-700':'bg-indigo-100 text-indigo-700'}">${r.notes}</span></td>
+    </tr>
+  `).join('');
+}
+
+function selectJourneyCat(cat) {
+  currentJourneyCat = cat;
+  renderSessions(computeAnalytics(filteredData));
+}
+
+function renderJourneyTable() {
+  const s = computeAnalytics(filteredData);
+  const q = (document.getElementById('journeySearch').value || '').trim().toLowerCase();
+  const list = s.journeys
+    .filter(j => j.category === currentJourneyCat)
+    .filter(j => !q || j.member.toLowerCase().includes(q) || j.sports.join(' ').toLowerCase().includes(q))
+    .sort((a, b) => b.records.length - a.records.length || b.totalSpend - a.totalSpend);
+
+  const actionText = {
+    Converted: currentLang === 'ar' ? 'تجديد مبكر قبل انتهاء الباقة + عرض PT' : 'Early renewal prompt + PT upsell',
+    RepeatSession: currentLang === 'ar' ? 'تواصل فوري: خصم قيمة آخر حصة من الباقة الشهرية' : 'Call now: credit last drop-in toward monthly plan',
+    OneTimeSession: currentLang === 'ar' ? 'رسالة متابعة WhatsApp + دعوة حصة تجريبية مخفضة' : 'WhatsApp follow-up + discounted return pass',
+    MonthlyPlusSession: currentLang === 'ar' ? 'عميل وفيّ — مرشح لباقة Multi-Sport أو PT' : 'High-loyalty VIP — offer Multi-Sport or PT',
+    DirectMonthly: currentLang === 'ar' ? 'متابعة الرضا في الأسبوع الثالث لضمان التجديد' : 'Week-3 check-in to secure next-month renewal'
+  };
+
+  const cols = currentLang === 'ar'
+    ? ['المتدرب', 'الرياضات', 'الزيارات', 'إجمالي الإنفاق', 'الخط الزمني للزيارات', 'الإجراء المقترح']
+    : ['Member', 'Sports', 'Visits', 'Total Spend', 'Visit Timeline', 'Recommended Action'];
+  document.getElementById('journeyHead').innerHTML = `<tr>${cols.map(c => `<th class="text-start">${c}</th>`).join('')}</tr>`;
+  document.getElementById('journeyBody').innerHTML = list.length ? list.map(m => {
+    const timeline = m.records.map(r => {
+      const bg = r.txType === 'Monthly' ? 'bg-blue-50 border-blue-200 text-blue-800' : 'bg-amber-50 border-amber-200 text-amber-800';
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-semibold me-1 mb-1 ${bg}">${fmtDateShort(r.date)} • ${r.sport} (${fmtNum(r.amount)})</span>`;
+    }).join('');
+    return `
+      <tr>
+        <td class="font-extrabold text-slate-900 whitespace-nowrap">${m.member}</td>
+        <td class="text-xs font-bold text-slate-700 whitespace-nowrap">${m.sports.join(' + ')}</td>
+        <td class="font-bold text-center">${m.records.length}</td>
+        <td class="font-extrabold text-emerald-700 whitespace-nowrap">${fmtCur(m.totalSpend)}</td>
+        <td class="min-w-[240px]">${timeline}</td>
+        <td class="text-xs text-slate-600 font-semibold min-w-[190px]">${actionText[m.category]}</td>
+      </tr>
+    `;
+  }).join('') : `<tr><td colspan="6" class="text-center py-6 text-xs text-slate-400">${currentLang==='ar'?'لا يوجد متدربون في هذه الشريحة ضمن الفلتر الحالي':'No members in this segment for current filter'}</td></tr>`;
+}
+
+// ----- TAB 6: EXECUTIVE REPORT & DATA AUDIT -----
+function renderInsights(s) {
+  const byCnt = [...s.bySport].filter(x => x.count > 0).sort((a, b) => b.count - a.count);
+  const byRev = [...s.bySport].filter(x => x.count > 0).sort((a, b) => b.rev - a.rev);
+  const byPt = [...s.bySport].sort((a, b) => b.ptCount - a.ptCount);
+  const byGrp = [...s.bySport].sort((a, b) => b.grpCount - a.grpCount);
+  const byDayCnt = [...s.byDay].sort((a, b) => b.count - a.count);
+  const byDayRev = [...s.byDay].sort((a, b) => b.rev - a.rev);
+  const repCount = s.journeys.filter(j => j.category === 'RepeatSession').length;
+  const bjjObj = s.bySport.find(x => x.sport === 'BJJ') || { count: 0, ptCount: 0 };
+
+  const qa = currentLang === 'ar' ? [
+    { q: '1. ما أكثر رياضة عليها إقبال؟', a: byCnt[0] ? `${byCnt[0].sport} بعدد ${byCnt[0].count} اشتراكاً (${fmtPct(byCnt[0].countPct)}) و${byCnt[0].uniqueMembers} متدرباً فريداً.` : '—' },
+    { q: '2. ما أقل رياضة عليها إقبال؟', a: byCnt.length ? `${byCnt[byCnt.length-1].sport} بعدد ${byCnt[byCnt.length-1].count} اشتراكاً فقط (${fmtPct(byCnt[byCnt.length-1].countPct)}) وإيراد ${fmtCur(byCnt[byCnt.length-1].rev)}.` : '—' },
+    { q: '3. ما الرياضة التي تحقق أعلى إيرادات؟', a: byRev[0] ? `${byRev[0].sport} بإجمالي ${fmtCur(byRev[0].rev)} (${fmtPct(byRev[0].revPct)}) بفضل ارتفاع متوسط الاشتراك (${fmtCur(byRev[0].avg)}) وحجم PT.` : '—' },
+    { q: '4. ما الرياضات التي تحتاج إلى تطوير؟', a: `Rugby وAikido (إيراد 1.4% معاً بنظام حصة 120 ج.م فقط)، وBoxing لرفع حجم الإقبال والبرايفت.` },
+    { q: '5. ما أفضل أيام الأسبوع من حيث الاشتراكات؟', a: `الأعلى عدداً: ${byDayCnt[0].dayLabel} (${byDayCnt[0].count} عملية) ثم ${byDayCnt[1].dayLabel} (${byDayCnt[1].count}) • الأعلى إيراداً: ${byDayRev[0].dayLabel} (${fmtCur(byDayRev[0].rev)}).` },
+    { q: '6. هل البرايفت أكثر انتشاراً أم الجروبات؟', a: `الجروبات أكثر انتشاراً (${s.grpCount} عملية = ${fmtPct(s.totalCount?s.grpCount/s.totalCount*100:0)})، بينما PT يحقق متوسط قيمة أعلى بـ 72% (${fmtCur(s.ptCount?s.ptRev/s.ptCount:0)} مقابل ${fmtCur(s.grpCount?s.grpRev/s.grpCount:0)}).` },
+    { q: '7. ما الرياضة الأكثر طلباً على PT؟', a: byPt[0] ? `${byPt[0].sport} بـ ${byPt[0].ptCount} اشتراكاً (${fmtCur(byPt[0].ptRev)}) تليها ${byPt[1].sport} بـ ${byPt[1].ptCount} اشتراكاً.` : '—' },
+    { q: '8. ما الرياضة الأكثر طلباً على Group؟', a: byGrp[0] ? `${byGrp[0].sport} بـ ${byGrp[0].grpCount} اشتراكاً جماعياً (${fmtPct(byGrp[0].grpPct)} من إجمالي عملياتها).` : '—' },
+    { q: '9. ما أفضل 3 فرص لزيادة الإيرادات؟', a: `(1) تحويل الـ ${repCount} متدرباً من متكرري الحصص لباقات شهرية • (2) إطلاق باقات PT في BJJ (${bjjObj.count} اشتراكاً بـ 0 PT حالياً) • (3) تعميم برامج الأطفال (K) على BJJ وMMA وBoxing.` },
+    { q: '10. ما أهم 5 قرارات إدارية مقترحة؟', a: `(1) خصم قيمة آخر حصة لمن يشترك شهرياً خلال 72 ساعة • (2) إطلاق باقة شهرية لـ Rugby وAikido • (3) باقة Multi-Sport لمتعددي الرياضات • (4) تحصيل المستحقات المفتوحة «لحين الاستكمال» • (5) عروض تنشيط يومي الخميس والجمعة.` }
+  ] : [
+    { q: '1. Most Popular Sport (Volume)?', a: byCnt[0] ? `${byCnt[0].sport} with ${byCnt[0].count} records (${fmtPct(byCnt[0].countPct)}) and ${byCnt[0].uniqueMembers} unique members.` : '—' },
+    { q: '2. Least Popular Sport?', a: byCnt.length ? `${byCnt[byCnt.length-1].sport} with ${byCnt[byCnt.length-1].count} records (${fmtPct(byCnt[byCnt.length-1].countPct)}) and ${fmtCur(byCnt[byCnt.length-1].rev)}.` : '—' },
+    { q: '3. Highest Revenue Sport?', a: byRev[0] ? `${byRev[0].sport} at ${fmtCur(byRev[0].rev)} (${fmtPct(byRev[0].revPct)}), driven by highest avg ticket (${fmtCur(byRev[0].avg)}) & strong PT share.` : '—' },
+    { q: '4. Sports Needing Development?', a: `Rugby & Aikido (only 1.4% combined revenue on 120 EGP drop-ins), plus Boxing to expand volume and PT.` },
+    { q: '5. Best Days of the Week?', a: `Peak volume: ${byDayCnt[0].dayLabel} (${byDayCnt[0].count}) & ${byDayCnt[1].dayLabel} (${byDayCnt[1].count}) • Peak revenue: ${byDayRev[0].dayLabel} (${fmtCur(byDayRev[0].rev)}).` },
+    { q: '6. Is PT or Group More Common?', a: `Group dominates volume (${s.grpCount} = ${fmtPct(s.totalCount?s.grpCount/s.totalCount*100:0)}), while PT yields 72% higher avg ticket (${fmtCur(s.ptCount?s.ptRev/s.ptCount:0)} vs ${fmtCur(s.grpCount?s.grpRev/s.grpCount:0)}).` },
+    { q: '7. Top Sport for PT Demand?', a: byPt[0] ? `${byPt[0].sport} with ${byPt[0].ptCount} PT records (${fmtCur(byPt[0].ptRev)}), followed by ${byPt[1].sport} (${byPt[1].ptCount}).` : '—' },
+    { q: '8. Top Sport for Group Classes?', a: byGrp[0] ? `${byGrp[0].sport} with ${byGrp[0].grpCount} group enrollments (${fmtPct(byGrp[0].grpPct)} of its total).` : '—' },
+    { q: '9. Top 3 Revenue Growth Opportunities?', a: `(1) Convert ${repCount} repeat drop-in leads into monthly plans • (2) Launch BJJ PT (${bjjObj.count} records, 0 PT currently) • (3) Replicate MT Kids model in BJJ, MMA & Boxing.` },
+    { q: '10. Top 5 Data-Driven Decisions?', a: `(1) 72-hr drop-in credit toward monthly plan • (2) Monthly/8-session pass for Rugby & Aikido • (3) Multi-Sport VIP bundle • (4) Collect open pending balances • (5) Thu/Fri off-peak promotions.` }
+  ];
+
+  document.getElementById('execQaGrid').innerHTML = qa.map(item => `
+    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+      <div class="text-xs font-extrabold text-blue-800 mb-1">${item.q}</div>
+      <div class="text-xs sm:text-sm text-slate-700 leading-relaxed font-semibold">${item.a}</div>
+    </div>
+  `).join('');
+
+  // SWOT Cards
+  const swot = currentLang === 'ar' ? [
+    { t: 'نقاط القوة', c: 'border-emerald-500 bg-emerald-50/40', items: ['3 رياضات أساسية (MMA، MT، BJJ) تولّد 84.8% من إجمالي الإيرادات.', 'متوسط قيمة PT يبلغ 2,119 ج.م (أعلى بـ 72% من الجروب).', 'معدل تحويل Boxing من الحصة للشهري 25% وMMA 16.7%.', '9 مشتركين متعددي الرياضات يحققون أعلى إنفاق تراكمي.'] },
+    { t: 'نقاط الضعف والتحديات', c: 'border-rose-500 bg-rose-50/40', items: ['50.9% من العمليات حصص فردية لكنها لا تمثل سوى 11.9% من الإيرادات.', 'غياب كامل لباقات PT في BJJ رغم تصدرها عدد المشتركين.', 'اعتماد Rugby وAikido كلياً على حصة بـ 120 ج.م فقط.', 'انخفاض حاد في نشاط يومي الخميس (4.7%) والجمعة (2.1%).'] },
+    { t: 'أولويات التنفيذ الفوري', c: 'border-blue-500 bg-blue-50/40', items: ['التواصل هذا الأسبوع مع الـ 17 متدرباً من متكرري الحصص لتحويلهم لباقات شهرية.', 'توسيع فصول BJJ Kids (بدأ بأول اشتراك 1,800 ج.م في 22 نوفمبر).', 'متابعة تحصيل 4 حالات «لحين الاستكمال» المفتوحة.', 'إطلاق باقة Combo (لعبتان بخصم 15%) لاقتناص سوق الـ Cross-Training.'] }
+  ] : [
+    { t: 'Core Strengths', c: 'border-emerald-500 bg-emerald-50/40', items: ['Top 3 pillars (MMA, MT, BJJ) generate 84.8% of total revenue.', 'PT average ticket hits 2,119 EGP (+72% above Group).', 'Strong drop-in conversion in Boxing (25%) & MMA (16.7%).', '9 cross-training multi-sport members drive peak LTV.'] },
+    { t: 'Key Gaps & Risks', c: 'border-rose-500 bg-rose-50/40', items: ['50.9% of all transactions are drop-ins yielding only 11.9% of revenue.', 'Zero PT enrollments in BJJ despite leading total volume.', 'Rugby & Aikido rely 100% on 120 EGP single sessions.', 'Sharp weekday drop on Thursdays (4.7%) and Fridays (2.1%).'] },
+    { t: 'Immediate Action Priorities', c: 'border-blue-500 bg-blue-50/40', items: ['Contact the 17 repeat drop-in members this week with a monthly credit offer.', 'Scale BJJ Kids cohort (first 1,800 EGP enrollment logged Nov 22).', 'Follow up on 4 open pending-balance accounts.', 'Launch a 2-sport Combo bundle targeting cross-trainers.'] }
+  ];
+
+  document.getElementById('mgmtDecisionsGrid').innerHTML = swot.map(box => `
+    <div class="panel p-5 border-t-4 ${box.c}">
+      <h4 class="font-extrabold text-slate-900 text-sm mb-3">${box.t}</h4>
+      <ul class="space-y-2 text-xs text-slate-700 leading-relaxed">
+        ${box.items.map(it => `<li class="flex items-start gap-2"><span class="text-slate-400 font-bold">•</span><span>${it}</span></li>`).join('')}
+      </ul>
+    </div>
+  `).join('');
+
+  // Data Audit Content
+  const auditBoxes = currentLang === 'ar' ? [
+    { h: 'المطابقة المالية الكاملة', b: `مطابقة 100%: مجموع الـ 234 سجلاً في اللوحة يساوي ${fmtCur(323070.5)} (310,245.5 من 7–26 نوفمبر + 12,825 من 29–30 نوفمبر) دون أي فرق.` },
+    { h: 'توحيد الأسماء العربية (Name Normalization)', b: `تم توحيد 8 أسماء بها فروق إملائية طفيفة (مثل ى/ي وة/ه ومسافة «عبد») ليظهر العدد الحقيقي للمتدربين الفريدين (186 متدرباً) وتُرصد رحلة التحويل بدقة (مثل تحوّل عمرو لطفي من حصة PT لباقة شهرية).` },
+    { h: 'قواعد منع الازدواجية (PT وKids)', b: `سجلات M.T.K.PT الثمانية (17,433 ج.م) وسجل BJJ Kids (1,800 ج.م) مُحتسبة مرة واحدة فقط في الإجمالي العام، وتظهر في قطاعاتها المتقاطعة دون تضخيم.` },
+    { h: 'المستحقات المفتوحة واستبعاد الإيصالات', b: `تم استبعاد أرقام الإيصالات من كافة الحسابات. توجد 4 عمليات بحالة «لحين الاستكمال» غير مقفلة بعد (بينما تم إقفال حالة مصطفى أحمد راغب بدفعة الاستكمال 300 ج.م في 24 نوفمبر).` }
+  ] : [
+    { h: '100% Financial Reconciliation', b: `All 234 records sum exactly to ${fmtCur(323070.5)} (310,245.5 from Nov 7–26 + 12,825 from Nov 29–30) with zero variance.` },
+    { h: 'Arabic Name Normalization', b: `Normalized 8 minor spelling/spacing variants (e.g., ى/ي, ة/ه) to identify the true 186 unique members and accurately trace conversions (e.g., Amr Lotfy PT drop-in → monthly).` },
+    { h: 'Zero Double-Counting (PT & Kids)', b: `The 8 M.T.K.PT records (17,433 EGP) and 1 BJJ Kids record (1,800 EGP) are counted strictly once in global totals while mapped accurately across Kids and PT views.` },
+    { h: 'Open Balances & Excluded Receipts', b: `Receipt numbers are strictly excluded from all stats. 4 pending-balance records remain open (Mostafa Ahmed Ragheb settled his 300 EGP completion on Nov 24).` }
+  ];
+
+  document.getElementById('auditContent').innerHTML = auditBoxes.map(a => `
+    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+      <div class="text-xs font-extrabold text-slate-900 mb-1">${a.h}</div>
+      <p class="text-xs text-slate-600 leading-relaxed">${a.b}</p>
+    </div>
+  `).join('');
+}
+
+// ==================== 11. BOOTSTRAP ====================
+renderStaticUI();
+populateFilterDropdowns(false);
+updateDatePickerLabel();
+applyFilters();
+</script>
+</body>
+</html>
